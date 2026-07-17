@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { getCategory } from "../_lib/categories";
 import { renderTemplateStory, type Story } from "../_lib/story";
+import { readFrames } from "../_lib/story-stream-reader";
 import { highlightAnswers } from "../_lib/highlight";
 import Confetti from "./Confetti";
 import Reveal from "./Reveal";
@@ -43,18 +44,13 @@ async function fetchGeneratedStory(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ category, answers }),
     });
-    if (!res.ok) return null;
-    const data: unknown = await res.json();
-    const story = (data as { story?: unknown }).story;
-    if (
-      typeof story === "object" &&
-      story !== null &&
-      typeof (story as Story).title === "string" &&
-      Array.isArray((story as Story).scenes) &&
-      (story as Story).scenes.length === 3 &&
-      (story as Story).scenes.every((s) => typeof s === "string")
-    ) {
-      return story as Story;
+    if (!res.ok || !res.body) return null;
+    // The stream leads with the text frame: the generated story, or a fallback
+    // signal (→ null → template story), exactly as before the transport swap.
+    for await (const frame of readFrames(res.body)) {
+      if (frame.type === "text") {
+        return "story" in frame ? frame.story : null;
+      }
     }
     return null;
   } catch {
