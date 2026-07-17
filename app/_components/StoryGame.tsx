@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { getCategory, type StoryPart } from "../_lib/categories";
+import { getCategory } from "../_lib/categories";
+import { renderTemplateStory } from "../_lib/story";
 import Confetti from "./Confetti";
 import Reveal from "./Reveal";
 
@@ -22,27 +23,10 @@ const cheers = [
   "Last one — then it's story time!",
 ];
 
-function StoryText({
-  parts,
-  answers,
-}: {
-  parts: StoryPart[];
-  answers: Record<string, string>;
-}) {
+function StoryText({ text }: { text: string }) {
   return (
     <p className="whitespace-pre-line text-lg leading-9 text-slate-800 sm:text-xl">
-      {parts.map((part, i) =>
-        "text" in part ? (
-          part.text
-        ) : (
-          <strong
-            key={i}
-            className="rounded-md bg-amber-100 px-1 font-bold text-amber-700"
-          >
-            {answers[part.field]?.trim()}
-          </strong>
-        )
-      )}
+      {text}
     </p>
   );
 }
@@ -76,6 +60,7 @@ export default function StoryGame({ slug }: { slug: string }) {
   }
 
   if (finished) {
+    const story = renderTemplateStory(category, answers);
     return (
       <div className="flex-1 px-6 py-12">
         <Confetti />
@@ -87,7 +72,7 @@ export default function StoryGame({ slug }: { slug: string }) {
             {category.emoji} {category.title}
           </p>
           <h1 className="sf-title-pop mt-2 text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
-            {category.storyTitle(answers)}
+            {story.title}
           </h1>
           <p
             className="sf-fade-up mt-3 text-center text-slate-500"
@@ -97,20 +82,20 @@ export default function StoryGame({ slug }: { slug: string }) {
           </p>
 
           <div className="mt-10 space-y-10">
-            {category.scenes.map((scene, i) => (
+            {story.scenes.map((sceneText, i) => (
               <Reveal key={i} delay={i === 0 ? 400 : 0}>
                 <section className="group overflow-hidden rounded-3xl bg-white shadow-md">
                   <div className="flex justify-center overflow-hidden bg-sky-50 p-6">
                     <Image
-                      src={scene.image}
-                      alt={scene.alt}
+                      src={category.scenes[i].image}
+                      alt={category.scenes[i].alt}
                       width={480}
                       height={280}
                       className="h-auto max-h-64 w-auto rounded-2xl transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                     />
                   </div>
                   <div className="p-7 sm:p-9">
-                    <StoryText parts={scene.parts} answers={answers} />
+                    <StoryText text={sceneText} />
                   </div>
                 </section>
               </Reveal>
