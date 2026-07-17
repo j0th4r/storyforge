@@ -9,6 +9,9 @@ import { readFrames } from "../_lib/story-stream-reader";
 import { highlightAnswers } from "../_lib/highlight";
 import Confetti from "./Confetti";
 import Reveal from "./Reveal";
+import SceneImage from "./SceneImage";
+
+type SceneImages = [string | null, string | null, string | null];
 
 const cheers = [
   "Hi there! I'm Sparkle! Let's make a story together!",
@@ -33,30 +36,6 @@ const writingMessages = [
   "Waking up the friendly dragons… 🐉",
   "Almost ready for story time… 📖",
 ];
-
-async function fetchGeneratedStory(
-  category: string,
-  answers: Record<string, string>
-): Promise<Story | null> {
-  try {
-    const res = await fetch("/api/story", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category, answers }),
-    });
-    if (!res.ok || !res.body) return null;
-    // The stream leads with the text frame: the generated story, or a fallback
-    // signal (→ null → template story), exactly as before the transport swap.
-    for await (const frame of readFrames(res.body)) {
-      if (frame.type === "text") {
-        return "story" in frame ? frame.story : null;
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
 
 function StoryText({
   text,
@@ -92,6 +71,11 @@ export default function StoryGame({ slug }: { slug: string }) {
     "questions"
   );
   const [story, setStory] = useState<Story | null>(null);
+  const [sceneImages, setSceneImages] = useState<SceneImages>([
+    null,
+    null,
+    null,
+  ]);
   const [writingMsg, setWritingMsg] = useState(0);
 
   useEffect(() => {
@@ -110,10 +94,45 @@ export default function StoryGame({ slug }: { slug: string }) {
   async function finish() {
     setWritingMsg(0);
     setPhase("writing");
+    setSceneImages([null, null, null]);
     window.scrollTo({ top: 0 });
-    const generated = await fetchGeneratedStory(slug, answers);
-    setStory(generated ?? renderTemplateStory(category, answers));
-    setPhase("story");
+
+    // The text frame flips us into the story view (generated story, or the
+    // template on the fallback signal). Later image frames crossfade bespoke
+    // art over each scene's static SVG. settle() guards a single text handoff.
+    let settled = false;
+    const settle = (generated: Story | null) => {
+      if (settled) return;
+      settled = true;
+      setStory(generated ?? renderTemplateStory(category, answers));
+      setPhase("story");
+    };
+
+    try {
+      const res = await fetch("/api/story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: slug, answers }),
+      });
+      if (!res.ok || !res.body) {
+        settle(null);
+        return;
+      }
+      for await (const frame of readFrames(res.body)) {
+        if (frame.type === "text") {
+          settle("story" in frame ? frame.story : null);
+        } else if (frame.type === "image") {
+          setSceneImages((prev) => {
+            const next = [...prev] as SceneImages;
+            next[frame.index] = frame.dataUri;
+            return next;
+          });
+        }
+      }
+      settle(null);
+    } catch {
+      settle(null);
+    }
   }
 
   function next() {
@@ -129,6 +148,7 @@ export default function StoryGame({ slug }: { slug: string }) {
     setAnswers({});
     setStep(0);
     setStory(null);
+    setSceneImages([null, null, null]);
     setPhase("questions");
     window.scrollTo({ top: 0 });
   }
@@ -190,15 +210,11 @@ export default function StoryGame({ slug }: { slug: string }) {
             {story.scenes.map((sceneText, i) => (
               <Reveal key={i} delay={i === 0 ? 400 : 0}>
                 <section className="group overflow-hidden rounded-3xl bg-white shadow-md">
-                  <div className="flex justify-center overflow-hidden bg-sky-50 p-6">
-                    <Image
-                      src={category.scenes[i].image}
-                      alt={category.scenes[i].alt}
-                      width={480}
-                      height={280}
-                      className="h-auto max-h-64 w-auto rounded-2xl transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                    />
-                  </div>
+                  <SceneImage
+                    svgSrc={category.scenes[i].image}
+                    alt={category.scenes[i].alt}
+                    bespoke={sceneImages[i]}
+                  />
                   <div className="p-7 sm:p-9">
                     <StoryText text={sceneText} answers={answers} />
                   </div>

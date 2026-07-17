@@ -123,6 +123,16 @@ body {
   }
 }
 
+/* Gentle crossfade as a bespoke scene image arrives over its static SVG */
+@keyframes sf-crossfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes sf-title-pop {
   0% {
     opacity: 0;
@@ -155,6 +165,10 @@ body {
 
 .sf-title-pop {
   animation: sf-title-pop 0.7s var(--ease-pop) both;
+}
+
+.sf-crossfade {
+  animation: sf-crossfade 0.8s var(--ease-out-quint) both;
 }
 
 .sf-float {

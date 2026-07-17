@@ -1,4 +1,5 @@
 import { generateStory } from "../../_lib/server/story-generator";
+import { generateSceneImage } from "../../_lib/server/image-generator";
 import { encodeFrame, type StoryFrame } from "../../_lib/story-stream";
 
 function parseBody(
@@ -34,10 +35,27 @@ export async function POST(request: Request) {
       // signal telling the client to render the template story — exactly the
       // two outcomes of today's JSON response, now as NDJSON frames.
       const result = await generateStory(category, answers);
-      write(
-        result.ok
-          ? { type: "text", story: result.story }
-          : { type: "text", fallback: true }
+      if (!result.ok) {
+        // No generated text → no bespoke art; the client renders the template
+        // story and its static SVGs exactly as today. This also gates images to
+        // magical-kingdom for free, since only that category returns ok text.
+        write({ type: "text", fallback: true });
+        controller.close();
+        return;
+      }
+
+      write({ type: "text", story: result.story });
+
+      // Fan out the three scene images in parallel, each conditioned on its own
+      // scene text. Emit an image frame per scene as it resolves; a scene that
+      // fails simply never emits and the child keeps its static SVG.
+      await Promise.all(
+        result.story.scenes.map(async (sceneText, index) => {
+          const image = await generateSceneImage(sceneText);
+          if (image.ok) {
+            write({ type: "image", index, dataUri: image.dataUri });
+          }
+        })
       );
 
       controller.close();
