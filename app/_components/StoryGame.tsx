@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { getCategory } from "../_lib/categories";
 import { renderTemplateStory, type Story } from "../_lib/story";
+import { highlightAnswers } from "../_lib/highlight";
 import Confetti from "./Confetti";
 import Reveal from "./Reveal";
 
@@ -61,10 +62,28 @@ async function fetchGeneratedStory(
   }
 }
 
-function StoryText({ text }: { text: string }) {
+function StoryText({
+  text,
+  answers,
+}: {
+  text: string;
+  answers: Record<string, string>;
+}) {
+  const segments = highlightAnswers(text, answers);
   return (
     <p className="whitespace-pre-line text-lg leading-9 text-slate-800 sm:text-xl">
-      {text}
+      {segments.map((seg, i) =>
+        seg.highlight ? (
+          <mark
+            key={i}
+            className="rounded-md bg-amber-100 px-1 font-bold text-amber-700"
+          >
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={i}>{seg.text}</span>
+        )
+      )}
     </p>
   );
 }
@@ -185,7 +204,7 @@ export default function StoryGame({ slug }: { slug: string }) {
                     />
                   </div>
                   <div className="p-7 sm:p-9">
-                    <StoryText text={sceneText} />
+                    <StoryText text={sceneText} answers={answers} />
                   </div>
                 </section>
               </Reveal>
