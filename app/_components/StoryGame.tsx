@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { getCategory } from "../_lib/categories";
-import { renderTemplateStory } from "../_lib/story";
+import { renderTemplateStory, type Story } from "../_lib/story";
 import Confetti from "./Confetti";
 import Reveal from "./Reveal";
 
@@ -23,6 +23,35 @@ const cheers = [
   "Last one — then it's story time!",
 ];
 
+async function fetchGeneratedStory(
+  category: string,
+  answers: Record<string, string>
+): Promise<Story | null> {
+  try {
+    const res = await fetch("/api/story", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ category, answers }),
+    });
+    if (!res.ok) return null;
+    const data: unknown = await res.json();
+    const story = (data as { story?: unknown }).story;
+    if (
+      typeof story === "object" &&
+      story !== null &&
+      typeof (story as Story).title === "string" &&
+      Array.isArray((story as Story).scenes) &&
+      (story as Story).scenes.length === 3 &&
+      (story as Story).scenes.every((s) => typeof s === "string")
+    ) {
+      return story as Story;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function StoryText({ text }: { text: string }) {
   return (
     <p className="whitespace-pre-line text-lg leading-9 text-slate-800 sm:text-xl">
@@ -35,18 +64,28 @@ export default function StoryGame({ slug }: { slug: string }) {
   const category = getCategory(slug)!;
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [finished, setFinished] = useState(false);
+  const [phase, setPhase] = useState<"questions" | "writing" | "story">(
+    "questions"
+  );
+  const [story, setStory] = useState<Story | null>(null);
 
   const questions = category.questions;
   const question = questions[step];
   const current = answers[question?.id] ?? "";
   const canContinue = current.trim().length > 0;
 
+  async function finish() {
+    setPhase("writing");
+    window.scrollTo({ top: 0 });
+    const generated = await fetchGeneratedStory(slug, answers);
+    setStory(generated ?? renderTemplateStory(category, answers));
+    setPhase("story");
+  }
+
   function next() {
     if (!canContinue) return;
     if (step === questions.length - 1) {
-      setFinished(true);
-      window.scrollTo({ top: 0 });
+      void finish();
     } else {
       setStep(step + 1);
     }
@@ -55,12 +94,31 @@ export default function StoryGame({ slug }: { slug: string }) {
   function restart() {
     setAnswers({});
     setStep(0);
-    setFinished(false);
+    setStory(null);
+    setPhase("questions");
     window.scrollTo({ top: 0 });
   }
 
-  if (finished) {
-    const story = renderTemplateStory(category, answers);
+  if (phase === "writing") {
+    return (
+      <div className="flex flex-1 items-center justify-center px-6 py-12">
+        <main className="text-center">
+          <Image
+            src="/illustrations/mascot.svg"
+            alt="Sparkle the dragon"
+            width={120}
+            height={120}
+            className="sf-float mx-auto"
+          />
+          <p className="mt-6 font-display text-2xl font-bold text-indigo-950">
+            Sparkle is writing your story… ✨
+          </p>
+        </main>
+      </div>
+    );
+  }
+
+  if (phase === "story" && story) {
     return (
       <div className="flex-1 px-6 py-12">
         <Confetti />
