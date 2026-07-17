@@ -57,16 +57,22 @@ export async function POST(request: Request) {
       write({ type: "text", story: result.story });
 
       // The anchor was generating alongside the text; by now it is usually ready.
-      // If it succeeded, every scene is conditioned on the shared portrait so the
-      // hero is the same character across all three. If it failed, scenes still
-      // generate from their text alone — consistency is lost, art is not.
+      // Anchor is all-or-nothing for bespoke art: if it failed or timed out
+      // (~12s budget), no scene images are attempted and all three slots stay
+      // their static SVGs. A hero that only looks consistent in some scenes is
+      // worse than three uniformly hand-drawn ones, so we don't half-generate.
       const anchorResult = await anchorPromise;
-      const anchor = anchorResult.ok ? anchorResult.anchor : undefined;
+      if (!anchorResult.ok) {
+        controller.close();
+        return;
+      }
+      const anchor = anchorResult.anchor;
 
       // Fan out the three scene images in parallel, each conditioned on its own
       // scene text plus the shared anchor. Emit an image frame per scene as it
-      // resolves; a scene that fails simply never emits and the child keeps its
-      // static SVG.
+      // resolves; a scene that fails or times out (~20s budget) simply never
+      // emits and the child keeps its static SVG — per-scene independent
+      // fallback, so one failure never touches the other two.
       await Promise.all(
         result.story.scenes.map(async (sceneText, index) => {
           const image = await generateSceneImage(sceneText, anchor);

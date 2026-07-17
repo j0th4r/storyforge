@@ -119,13 +119,8 @@ export async function generateHeroAnchor(
         abortSignal: controller.signal,
       },
     });
-    if (response.promptFeedback?.blockReason) {
-      return { ok: false, reason: "safety" };
-    }
-    const image = extractInlineImage(response.candidates?.[0]?.content?.parts);
-    return image
-      ? { ok: true, anchor: image }
-      : { ok: false, reason: "malformed" };
+    const mapped = imageFromResponse(response);
+    return mapped.ok ? { ok: true, anchor: mapped.image } : mapped;
   } catch {
     return {
       ok: false,
@@ -169,13 +164,10 @@ export async function generateSceneImage(
         abortSignal: controller.signal,
       },
     });
-    if (response.promptFeedback?.blockReason) {
-      return { ok: false, reason: "safety" };
-    }
-    const image = extractInlineImage(response.candidates?.[0]?.content?.parts);
-    return image
-      ? { ok: true, dataUri: `data:${image.mimeType};base64,${image.data}` }
-      : { ok: false, reason: "malformed" };
+    const mapped = imageFromResponse(response);
+    return mapped.ok
+      ? { ok: true, dataUri: `data:${mapped.image.mimeType};base64,${mapped.image.data}` }
+      : mapped;
   } catch {
     return {
       ok: false,
@@ -184,6 +176,41 @@ export async function generateSceneImage(
   } finally {
     clearTimeout(timer);
   }
+}
+
+// A blocked image surfaces either as a prompt-level blockReason or a candidate
+// finishReason — the image models report content blocks on the candidate, so
+// checking only promptFeedback would mislabel a safety block as "malformed".
+const SAFETY_FINISH_REASONS = new Set([
+  "SAFETY",
+  "IMAGE_SAFETY",
+  "PROHIBITED_CONTENT",
+  "IMAGE_PROHIBITED_CONTENT",
+  "BLOCKLIST",
+  "SPII",
+]);
+
+// Map a raw GenAI response to a typed result: safety block, malformed (no image
+// came back), or the extracted image bytes. The SDK response is read through a
+// minimal structural type so nothing SDK-shaped escapes the module.
+function imageFromResponse(response: {
+  promptFeedback?: { blockReason?: unknown };
+  candidates?: {
+    finishReason?: string;
+    content?: {
+      parts?: { inlineData?: { data?: string; mimeType?: string } }[];
+    };
+  }[];
+}): { ok: true; image: HeroAnchor } | ImageFailure {
+  if (response.promptFeedback?.blockReason) {
+    return { ok: false, reason: "safety" };
+  }
+  const candidate = response.candidates?.[0];
+  if (candidate?.finishReason && SAFETY_FINISH_REASONS.has(candidate.finishReason)) {
+    return { ok: false, reason: "safety" };
+  }
+  const image = extractInlineImage(candidate?.content?.parts);
+  return image ? { ok: true, image } : { ok: false, reason: "malformed" };
 }
 
 // Pull the first inline image part out of the response as raw bytes. The SDK's
