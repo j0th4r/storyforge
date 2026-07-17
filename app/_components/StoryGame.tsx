@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { getCategory } from "../_lib/categories";
@@ -21,6 +21,15 @@ const cheers = [
   "Almost there, brave storyteller!",
   "One of my favorites too!",
   "Last one — then it's story time!",
+];
+
+const writingMessages = [
+  "Sparkle is writing your story… ✨",
+  "Dipping the quill in stardust… 🖋️",
+  "Sprinkling in a little magic… 🪄",
+  "Painting the castle towers… 🏰",
+  "Waking up the friendly dragons… 🐉",
+  "Almost ready for story time… 📖",
 ];
 
 async function fetchGeneratedStory(
@@ -68,6 +77,15 @@ export default function StoryGame({ slug }: { slug: string }) {
     "questions"
   );
   const [story, setStory] = useState<Story | null>(null);
+  const [writingMsg, setWritingMsg] = useState(0);
+
+  useEffect(() => {
+    if (phase !== "writing") return;
+    const id = setInterval(() => {
+      setWritingMsg((i) => (i + 1) % writingMessages.length);
+    }, 2200);
+    return () => clearInterval(id);
+  }, [phase]);
 
   const questions = category.questions;
   const question = questions[step];
@@ -75,6 +93,7 @@ export default function StoryGame({ slug }: { slug: string }) {
   const canContinue = current.trim().length > 0;
 
   async function finish() {
+    setWritingMsg(0);
     setPhase("writing");
     window.scrollTo({ top: 0 });
     const generated = await fetchGeneratedStory(slug, answers);
@@ -110,9 +129,22 @@ export default function StoryGame({ slug }: { slug: string }) {
             height={120}
             className="sf-float mx-auto"
           />
-          <p className="mt-6 font-display text-2xl font-bold text-indigo-950">
-            Sparkle is writing your story… ✨
+          <p
+            key={writingMsg}
+            className="sf-pop-in mt-6 font-display text-2xl font-bold text-indigo-950"
+          >
+            {writingMessages[writingMsg]}
           </p>
+          <div className="mt-6 flex justify-center gap-2">
+            {writingMessages.map((_, i) => (
+              <span
+                key={i}
+                className={`h-2 w-2 rounded-full transition-colors duration-300 ${
+                  i === writingMsg ? "bg-amber-400" : "bg-indigo-200"
+                }`}
+              />
+            ))}
+          </div>
         </main>
       </div>
     );
