@@ -214,21 +214,62 @@ export default function StoryGame({ slug }: { slug: string }) {
           <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
             <button
               onClick={() => void finish()}
-              className="rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:bg-amber-300 hover:shadow-lg active:translate-y-0 active:scale-95"
+              className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:bg-amber-300 hover:shadow-lg hover:shadow-amber-400/50 active:translate-y-0 active:scale-95"
             >
-              ✨ Tell it again!
+              <span className="relative z-10">✨ Tell it again!</span>
+              <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
+                <span className="sf-sheen absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-white/60 to-transparent" />
+              </span>
+              <span
+                aria-hidden="true"
+                className="sf-star pointer-events-none absolute -top-1.5 left-6 h-3 w-3 bg-white"
+              />
+              <span
+                aria-hidden="true"
+                className="sf-star pointer-events-none absolute -bottom-1 right-9 h-2.5 w-2.5 bg-amber-100"
+                style={{ animationDelay: "160ms" }}
+              />
+              <span
+                aria-hidden="true"
+                className="sf-star pointer-events-none absolute -right-1.5 top-2 h-2 w-2 bg-white"
+                style={{ animationDelay: "320ms" }}
+              />
             </button>
             <button
               onClick={restart}
-              className="rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white active:translate-y-0 active:scale-95"
+              className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white hover:shadow-md hover:shadow-indigo-300/50 active:translate-y-0 active:scale-95"
             >
-              🔄 Play again
+              <span className="relative z-10">🔄 Play again</span>
+              <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
+                <span className="sf-sheen absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-indigo-200/50 to-transparent" />
+              </span>
+              <span
+                aria-hidden="true"
+                className="sf-star pointer-events-none absolute -top-1.5 right-6 h-2.5 w-2.5 bg-indigo-400"
+              />
+              <span
+                aria-hidden="true"
+                className="sf-star pointer-events-none absolute -bottom-1 left-8 h-2 w-2 bg-amber-400"
+                style={{ animationDelay: "220ms" }}
+              />
             </button>
             <Link
               href="/"
-              className="rounded-full border-2 border-indigo-300 px-8 py-3 text-center text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white active:translate-y-0 active:scale-95"
+              className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white hover:shadow-md hover:shadow-indigo-300/50 active:translate-y-0 active:scale-95"
             >
-              🏰 Pick another adventure
+              <span className="relative z-10">🏰 Pick another adventure</span>
+              <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
+                <span className="sf-sheen absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-indigo-200/50 to-transparent" />
+              </span>
+              <span
+                aria-hidden="true"
+                className="sf-star pointer-events-none absolute -top-1.5 right-6 h-2.5 w-2.5 bg-indigo-400"
+              />
+              <span
+                aria-hidden="true"
+                className="sf-star pointer-events-none absolute -bottom-1 left-8 h-2 w-2 bg-amber-400"
+                style={{ animationDelay: "220ms" }}
+              />
             </Link>
           </div>
         </main>
