@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+  <rect width="400" height="300" fill="#DCEEDD"/>
+  <circle cx="330" cy="60" r="30" fill="#FFF3C4"/>
+  <circle cx="342" cy="52" r="26" fill="#DCEEDD"/>
+  <!-- back trees -->
+  <g fill="#9CC9A3">
+    <path d="M60 250 L100 120 L140 250 Z"/>
+    <path d="M250 250 L290 110 L330 250 Z"/>
+    <rect x="94" y="250" width="12" height="20"/>
+    <rect x="284" y="250" width="12" height="20"/>
+  </g>
+  <!-- front trees -->
+  <g fill="#5FA271">
+    <path d="M120 260 L170 90 L220 260 Z"/>
+    <path d="M10 260 L50 150 L90 260 Z"/>
+    <path d="M300 260 L350 160 L395 260 Z"/>
+    <rect x="162" y="260" width="16" height="24"/>
+    <rect x="42" y="260" width="12" height="18"/>
+    <rect x="340" y="260" width="12" height="18"/>
+  </g>
+  <!-- ground -->
+  <path d="M0 272 Q100 258 200 272 T400 272 L400 300 L0 300 Z" fill="#7FB88A"/>
+  <!-- fireflies -->
+  <g fill="#FFE066">
+    <circle cx="230" cy="180" r="4"/>
+    <circle cx="110" cy="200" r="3"/>
+    <circle cx="270" cy="220" r="3"/>
+    <circle cx="60" cy="120" r="3"/>
+  </g>
+  <!-- mystery magnifying glass -->
+  <g transform="translate(196,190)">
+    <circle cx="0" cy="0" r="26" fill="#FFFFFF" opacity="0.75"/>
+    <circle cx="0" cy="0" r="26" fill="none" stroke="#6B4F9E" stroke-width="7"/>
+    <rect x="16" y="18" width="30" height="10" rx="5" transform="rotate(45 16 18)" fill="#6B4F9E"/>
+    <text x="0" y="9" font-family="Verdana, sans-serif" font-size="26" font-weight="bold" fill="#6B4F9E" text-anchor="middle">?</text>
+  </g>
+</svg>
