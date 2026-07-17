@@ -28,7 +28,7 @@ export default function Home() {
 					>
 						<Link
 							href="/#adventures"
-							className="group relative rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:bg-amber-300 hover:shadow-lg hover:shadow-amber-400/50 active:translate-y-0 active:scale-95"
+							className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:bg-amber-300 hover:shadow-lg hover:shadow-amber-400/50 active:translate-y-0 active:scale-95"
 						>
 							<span className="relative z-10">Start creating stories</span>
 							<span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
@@ -51,7 +51,7 @@ export default function Home() {
 						</Link>
 						<Link
 							href="/play/magical-kingdom"
-							className="group relative rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white hover:shadow-md hover:shadow-indigo-300/50 active:translate-y-0 active:scale-95"
+							className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white hover:shadow-md hover:shadow-indigo-300/50 active:translate-y-0 active:scale-95"
 						>
 							<span className="relative z-10">Play Magical Kingdom</span>
 							<span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
