@@ -213,8 +213,14 @@ export default function StoryGame({ slug }: { slug: string }) {
 
           <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
             <button
-              onClick={restart}
+              onClick={() => void finish()}
               className="rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:bg-amber-300 hover:shadow-lg active:translate-y-0 active:scale-95"
+            >
+              ✨ Tell it again!
+            </button>
+            <button
+              onClick={restart}
+              className="rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white active:translate-y-0 active:scale-95"
             >
               🔄 Play again
             </button>
