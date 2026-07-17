@@ -11,9 +11,19 @@ import type { Story } from "../story";
 
 export const GEMINI_MODEL = "gemini-2.5-flash";
 
+// The single knob balancing "AI story" vs. "child left waiting". If generation
+// exceeds this, we abandon it and serve the template story instead.
+export const TIMEOUT_MS = 15_000;
+
 export type StoryFailure = {
   ok: false;
-  reason: "unsupported-category" | "missing-key" | "api-error" | "safety" | "malformed";
+  reason:
+    | "unsupported-category"
+    | "missing-key"
+    | "api-error"
+    | "timeout"
+    | "safety"
+    | "malformed";
 };
 
 export type StoryResult = { ok: true; story: Story } | StoryFailure;
@@ -101,6 +111,8 @@ export async function generateStory(
   }
 
   const ai = new GoogleGenAI({ apiKey });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let text: string | undefined;
   try {
     const response = await ai.models.generateContent({
@@ -110,6 +122,7 @@ export async function generateStory(
         responseMimeType: "application/json",
         responseSchema: storySchema,
         safetySettings,
+        abortSignal: controller.signal,
       },
     });
     if (response.promptFeedback?.blockReason) {
@@ -117,7 +130,12 @@ export async function generateStory(
     }
     text = response.text;
   } catch {
-    return { ok: false, reason: "api-error" };
+    return {
+      ok: false,
+      reason: controller.signal.aborted ? "timeout" : "api-error",
+    };
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!text) {
