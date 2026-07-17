@@ -1,5 +1,8 @@
 import { generateStory } from "../../_lib/server/story-generator";
-import { generateSceneImage } from "../../_lib/server/image-generator";
+import {
+  generateHeroAnchor,
+  generateSceneImage,
+} from "../../_lib/server/image-generator";
 import { encodeFrame, type StoryFrame } from "../../_lib/story-stream";
 
 function parseBody(
@@ -31,6 +34,13 @@ export async function POST(request: Request) {
       const write = (frame: StoryFrame) =>
         controller.enqueue(encoder.encode(encodeFrame(frame)));
 
+      // Anchor and text depend only on the answers, so kick them off in
+      // parallel the instant the child finishes: the anchor is generating while
+      // the text is being written, keeping worst-case latency to roughly two
+      // generations deep instead of three stacked. The anchor is internal only —
+      // it never becomes a frame and never reaches the browser.
+      const anchorPromise = generateHeroAnchor(answers);
+
       // Text first: the story frame carries the generated story, or a fallback
       // signal telling the client to render the template story — exactly the
       // two outcomes of today's JSON response, now as NDJSON frames.
@@ -46,12 +56,20 @@ export async function POST(request: Request) {
 
       write({ type: "text", story: result.story });
 
+      // The anchor was generating alongside the text; by now it is usually ready.
+      // If it succeeded, every scene is conditioned on the shared portrait so the
+      // hero is the same character across all three. If it failed, scenes still
+      // generate from their text alone — consistency is lost, art is not.
+      const anchorResult = await anchorPromise;
+      const anchor = anchorResult.ok ? anchorResult.anchor : undefined;
+
       // Fan out the three scene images in parallel, each conditioned on its own
-      // scene text. Emit an image frame per scene as it resolves; a scene that
-      // fails simply never emits and the child keeps its static SVG.
+      // scene text plus the shared anchor. Emit an image frame per scene as it
+      // resolves; a scene that fails simply never emits and the child keeps its
+      // static SVG.
       await Promise.all(
         result.story.scenes.map(async (sceneText, index) => {
-          const image = await generateSceneImage(sceneText);
+          const image = await generateSceneImage(sceneText, anchor);
           if (image.ok) {
             write({ type: "image", index, dataUri: image.dataUri });
           }
