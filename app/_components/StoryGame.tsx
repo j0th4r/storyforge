@@ -4,6 +4,8 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { getCategory, type StoryPart } from "../_lib/categories";
+import Confetti from "./Confetti";
+import Reveal from "./Reveal";
 
 const cheers = [
   "Hi there! I'm Sparkle! Let's make a story together!",
@@ -76,49 +78,55 @@ export default function StoryGame({ slug }: { slug: string }) {
   if (finished) {
     return (
       <div className="flex-1 px-6 py-12">
+        <Confetti />
         <main className="mx-auto w-full max-w-2xl">
-          <p className="text-center font-display text-lg font-bold uppercase tracking-wide text-indigo-400">
+          <p
+            className="sf-fade-up text-center font-display text-lg font-bold uppercase tracking-wide text-indigo-400"
+            style={{ animationDelay: "80ms" }}
+          >
             {category.emoji} {category.title}
           </p>
-          <h1 className="mt-2 text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
+          <h1 className="sf-title-pop mt-2 text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
             {category.storyTitle(answers)}
           </h1>
-          <p className="mt-3 text-center text-slate-500">
+          <p
+            className="sf-fade-up mt-3 text-center text-slate-500"
+            style={{ animationDelay: "320ms" }}
+          >
             A story starring {answers.name?.trim()}
           </p>
 
           <div className="mt-10 space-y-10">
             {category.scenes.map((scene, i) => (
-              <section
-                key={i}
-                className="overflow-hidden rounded-3xl bg-white shadow-md"
-              >
-                <div className="flex justify-center bg-sky-50 p-6">
-                  <Image
-                    src={scene.image}
-                    alt={scene.alt}
-                    width={480}
-                    height={280}
-                    className="h-auto max-h-64 w-auto rounded-2xl"
-                  />
-                </div>
-                <div className="p-7 sm:p-9">
-                  <StoryText parts={scene.parts} answers={answers} />
-                </div>
-              </section>
+              <Reveal key={i} delay={i === 0 ? 400 : 0}>
+                <section className="group overflow-hidden rounded-3xl bg-white shadow-md">
+                  <div className="flex justify-center overflow-hidden bg-sky-50 p-6">
+                    <Image
+                      src={scene.image}
+                      alt={scene.alt}
+                      width={480}
+                      height={280}
+                      className="h-auto max-h-64 w-auto rounded-2xl transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                    />
+                  </div>
+                  <div className="p-7 sm:p-9">
+                    <StoryText parts={scene.parts} answers={answers} />
+                  </div>
+                </section>
+              </Reveal>
             ))}
           </div>
 
           <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
             <button
               onClick={restart}
-              className="rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-colors hover:bg-amber-300"
+              className="rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:bg-amber-300 hover:shadow-lg active:translate-y-0 active:scale-95"
             >
               🔄 Play again
             </button>
             <Link
               href="/"
-              className="rounded-full border-2 border-indigo-300 px-8 py-3 text-center text-lg font-bold text-indigo-800 transition-colors hover:border-indigo-500 hover:bg-white"
+              className="rounded-full border-2 border-indigo-300 px-8 py-3 text-center text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white active:translate-y-0 active:scale-95"
             >
               🏰 Pick another adventure
             </Link>
@@ -152,9 +160,11 @@ export default function StoryGame({ slug }: { slug: string }) {
 
         <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-white shadow-inner">
           <div
-            className="h-full rounded-full bg-amber-400 transition-all duration-300"
+            className="relative h-full overflow-hidden rounded-full bg-amber-400 transition-[width] duration-500 ease-out"
             style={{ width: `${((step + 1) / questions.length) * 100}%` }}
-          />
+          >
+            <span className="sf-shimmer absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-white/70 to-transparent" />
+          </div>
         </div>
 
         <div className="mt-8 flex items-end gap-3">
@@ -163,10 +173,12 @@ export default function StoryGame({ slug }: { slug: string }) {
             alt="Sparkle the dragon"
             width={72}
             height={72}
-            className="hidden shrink-0 sm:block"
+            className="sf-float hidden shrink-0 sm:block"
           />
           <div className="relative rounded-2xl bg-indigo-100 px-4 py-2 text-sm font-semibold text-indigo-900">
-            {cheers[step % cheers.length]}
+            <span key={step} className="sf-pop-in inline-block">
+              {cheers[step % cheers.length]}
+            </span>
             <span className="absolute -left-2 bottom-3 hidden h-0 w-0 border-y-8 border-r-8 border-y-transparent border-r-indigo-100 sm:block" />
           </div>
         </div>
@@ -178,39 +190,40 @@ export default function StoryGame({ slug }: { slug: string }) {
           }}
           className="mt-4 rounded-3xl bg-white p-8 shadow-lg"
         >
-          <label
-            htmlFor="answer"
-            className="block font-display text-xl font-bold text-indigo-950"
-          >
-            {question.prompt}
-          </label>
-          <input
-            id="answer"
-            key={question.id}
-            type={question.type ?? "text"}
-            min={question.type === "number" ? 1 : undefined}
-            autoFocus
-            autoComplete="off"
-            value={current}
-            onChange={(e) =>
-              setAnswers({ ...answers, [question.id]: e.target.value })
-            }
-            placeholder={question.placeholder}
-            className="mt-4 w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-lg text-indigo-950 outline-none transition-colors placeholder:text-slate-400 focus:border-amber-400"
-          />
+          <div key={question.id} className="sf-pop-in">
+            <label
+              htmlFor="answer"
+              className="block font-display text-xl font-bold text-indigo-950"
+            >
+              {question.prompt}
+            </label>
+            <input
+              id="answer"
+              type={question.type ?? "text"}
+              min={question.type === "number" ? 1 : undefined}
+              autoFocus
+              autoComplete="off"
+              value={current}
+              onChange={(e) =>
+                setAnswers({ ...answers, [question.id]: e.target.value })
+              }
+              placeholder={question.placeholder}
+              className="mt-4 w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-lg text-indigo-950 outline-none transition-[border-color,box-shadow,transform] duration-200 ease-out placeholder:text-slate-400 focus:scale-[1.01] focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)]"
+            />
+          </div>
           <div className="mt-6 flex items-center justify-between">
             <button
               type="button"
               onClick={() => setStep(Math.max(0, step - 1))}
               disabled={step === 0}
-              className="rounded-full px-5 py-2 font-bold text-slate-500 transition-colors enabled:hover:bg-slate-100 disabled:opacity-40"
+              className="rounded-full px-5 py-2 font-bold text-slate-500 transition-colors enabled:hover:bg-slate-100 enabled:active:scale-95 disabled:opacity-40"
             >
               ← Back
             </button>
             <button
               type="submit"
               disabled={!canContinue}
-              className="rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-colors enabled:hover:bg-amber-300 disabled:opacity-40"
+              className="rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out enabled:hover:-translate-y-0.5 enabled:hover:bg-amber-300 enabled:hover:shadow-lg enabled:active:translate-y-0 enabled:active:scale-95 disabled:opacity-40"
             >
               {step === questions.length - 1 ? "✨ Make my story!" : "Next →"}
             </button>

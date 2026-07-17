@@ -31,14 +31,15 @@ export default function RootLayout({
       className={`${baloo.variable} ${nunito.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <nav className="sticky top-0 z-40 border-b border-indigo-100 bg-white/80 backdrop-blur">
+        <nav className="sf-drop-in sticky top-0 z-40 border-b border-indigo-100 bg-white/80 backdrop-blur">
           <div className="mx-auto flex w-full max-w-5xl items-center justify-between px-6 py-3">
-            <Link href="/" className="flex items-center gap-2">
+            <Link href="/" className="group flex items-center gap-2">
               <Image
                 src="/illustrations/mascot.svg"
                 alt="Sparkle the dragon"
                 width={36}
                 height={36}
+                className="sf-hover-wiggle origin-bottom transition-transform duration-300 group-hover:scale-110"
               />
               <span className="font-display text-2xl font-bold text-indigo-900">
                 StoryForge
@@ -47,13 +48,13 @@ export default function RootLayout({
             <div className="flex items-center gap-4">
               <Link
                 href="/#adventures"
-                className="hidden font-semibold text-indigo-800 hover:text-indigo-600 sm:block"
+                className="hidden font-semibold text-indigo-800 transition-colors hover:text-indigo-600 sm:block"
               >
                 Adventures
               </Link>
               <Link
                 href="/play/magical-kingdom"
-                className="rounded-full bg-amber-400 px-5 py-2 font-bold text-indigo-950 shadow-sm transition-colors hover:bg-amber-300"
+                className="rounded-full bg-amber-400 px-5 py-2 font-bold text-indigo-950 shadow-sm transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-amber-300 hover:shadow-md active:translate-y-0 active:scale-95"
               >
                 Start a story
               </Link>
@@ -63,7 +64,9 @@ export default function RootLayout({
         <div className="flex flex-1 flex-col">{children}</div>
         <footer className="bg-indigo-950 px-6 py-8 text-center text-sm text-indigo-200">
           <p className="font-display text-lg text-white">
-            StoryForge 📖 Made for young storytellers
+            StoryForge{" "}
+            <span className="sf-float inline-block">📖</span> Made for young
+            storytellers
           </p>
          
         </footer>

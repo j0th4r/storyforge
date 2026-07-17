@@ -5,8 +5,231 @@
   --font-display: var(--font-baloo);
 }
 
+:root {
+  /* Motion tokens */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Intentional playful overshoot — this is a toy-like kids' app */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 body {
   background: #eef4ff;
   color: #1e2a4a;
   font-family: var(--font-nunito), Arial, Helvetica, sans-serif;
+}
+
+/* ---------- Keyframes ---------- */
+
+@keyframes sf-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sf-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.8) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sf-drop-in {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+/* Mascot gentle bobbing with a playful tilt */
+@keyframes sf-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(2deg);
+  }
+}
+
+@keyframes sf-wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-12deg);
+  }
+  75% {
+    transform: rotate(12deg);
+  }
+}
+
+/* Moving sheen across the progress bar */
+@keyframes sf-shimmer {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+@keyframes sf-confetti-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -40px, 0) rotate(0deg);
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sf-x, 0), 105vh, 0) rotate(720deg);
+  }
+}
+
+/* Little stars that twinkle in and out around a button on hover */
+@keyframes sf-spark {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(90deg);
+  }
+}
+
+/* One-shot light sweep across a button */
+@keyframes sf-sheen {
+  from {
+    transform: translateX(-150%) skewX(-12deg);
+  }
+  to {
+    transform: translateX(350%) skewX(-12deg);
+  }
+}
+
+@keyframes sf-title-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-4deg);
+  }
+  60% {
+    transform: scale(1.06) rotate(1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* ---------- Utilities ---------- */
+
+.sf-fade-up {
+  opacity: 0;
+  animation: sf-fade-up 0.6s var(--ease-out-quint) both;
+}
+
+.sf-pop-in {
+  opacity: 0;
+  animation: sf-pop-in 0.55s var(--ease-pop) both;
+}
+
+.sf-drop-in {
+  animation: sf-drop-in 0.5s var(--ease-out-expo) both;
+}
+
+.sf-title-pop {
+  animation: sf-title-pop 0.7s var(--ease-pop) both;
+}
+
+.sf-float {
+  animation: sf-float 4s ease-in-out infinite;
+}
+
+/* Scroll reveal: starts hidden, animates in when .is-visible is added */
+.sf-reveal {
+  opacity: 0;
+  transform: translateY(26px) scale(0.98);
+  transition:
+    opacity 0.6s var(--ease-out-quint),
+    transform 0.6s var(--ease-out-quint);
+  transition-delay: var(--sf-delay, 0ms);
+}
+
+.sf-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* Group hover helpers driven from Tailwind's `group` */
+.group:hover .sf-hover-wiggle {
+  animation: sf-wiggle 0.5s var(--ease-out-quint);
+}
+
+/* Four-point sparkle star, hidden until its button is hovered */
+.sf-star {
+  opacity: 0;
+  clip-path: polygon(
+    50% 0%,
+    61% 39%,
+    100% 50%,
+    61% 61%,
+    50% 100%,
+    39% 61%,
+    0% 50%,
+    39% 39%
+  );
+}
+
+.group:hover .sf-star {
+  animation: sf-spark 0.9s var(--ease-out-quint) infinite;
+}
+
+/* Light sweep — parked off-screen until the button is hovered */
+.sf-sheen {
+  transform: translateX(-150%) skewX(-12deg);
+}
+
+.group:hover .sf-sheen {
+  animation: sf-sheen 0.75s var(--ease-out-quint) forwards;
+}
+
+.sf-shimmer {
+  animation: sf-shimmer 1.8s var(--ease-out-quint) infinite;
+}
+
+/* ---------- Accessibility ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .sf-fade-up,
+  .sf-pop-in,
+  .sf-title-pop,
+  .sf-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
