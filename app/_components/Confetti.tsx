@@ -11,6 +11,11 @@ const COLORS = [
   "#f472b6", // pink-400
 ];
 
+function seededValue(seed: number): number {
+  const value = Math.sin(seed * 12.9898) * 43_758.5453;
+  return value - Math.floor(value);
+}
+
 /**
  * A one-shot celebratory confetti burst. Purely decorative, so it is hidden
  * from assistive tech and disabled by the reduced-motion rules in globals.css.
@@ -19,17 +24,17 @@ export default function Confetti({ count = 80 }: { count?: number }) {
   const pieces = useMemo(
     () =>
       Array.from({ length: count }, (_, i) => {
-        const left = Math.random() * 100;
-        const drift = (Math.random() - 0.5) * 240;
+        const left = seededValue(i * 6 + 1) * 100;
+        const drift = (seededValue(i * 6 + 2) - 0.5) * 240;
         return {
           id: i,
           left,
           drift,
-          delay: Math.random() * 0.6,
-          duration: 2.6 + Math.random() * 1.8,
-          size: 8 + Math.random() * 8,
+          delay: seededValue(i * 6 + 3) * 0.6,
+          duration: 2.6 + seededValue(i * 6 + 4) * 1.8,
+          size: 8 + seededValue(i * 6 + 5) * 8,
           color: COLORS[i % COLORS.length],
-          round: Math.random() > 0.5,
+          round: seededValue(i * 6 + 6) > 0.5,
         };
       }),
     [count]

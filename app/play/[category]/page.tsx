@@ -20,13 +20,27 @@ export async function generateMetadata({
 
 export default async function PlayPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ category: string }>;
+  searchParams: Promise<{ story?: string | string[] }>;
 }) {
   const { category } = await params;
+  const { story } = await searchParams;
   const found = getCategory(category);
   if (!found || found.comingSoon) {
     notFound();
   }
-  return <StoryGame slug={category} />;
+  return (
+    <StoryGame
+      slug={category}
+      initialStoryId={
+        typeof story === "string"
+          ? story
+          : story === undefined
+            ? undefined
+            : null
+      }
+    />
+  );
 }

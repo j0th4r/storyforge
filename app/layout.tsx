@@ -53,6 +53,12 @@ export default function RootLayout({
                 Adventures
               </Link>
               <Link
+                href="/stories"
+                className="hidden font-semibold text-indigo-800 transition-colors hover:text-indigo-600 sm:block"
+              >
+                My Stories
+              </Link>
+              <Link
                 href="/play/magical-kingdom"
                 className="rounded-full bg-amber-400 px-5 py-2 font-bold text-indigo-950 shadow-sm transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:bg-amber-300 hover:shadow-md active:translate-y-0 active:scale-95"
               >

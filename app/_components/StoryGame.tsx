@@ -1,17 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import {
+  createOpeningStory,
+  type BranchingStory,
+} from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
-import { renderTemplateStory, type Story } from "../_lib/story";
-import { readFrames } from "../_lib/story-stream-reader";
 import { highlightAnswers } from "../_lib/highlight";
-import Confetti from "./Confetti";
-import Reveal from "./Reveal";
-import SceneImage from "./SceneImage";
+import {
+  loadStory,
+  saveNewStory,
+  type SaveStoryResult,
+} from "../_lib/story-library";
+import {
+  parseOpeningGenerationResult,
+  type OpeningGenerationResult,
+} from "../_lib/story-generation";
+import { getStoryIllustration } from "../_lib/story-illustrations";
 
-type SceneImages = [string | null, string | null, string | null];
+type Phase =
+  | "questions"
+  | "writing"
+  | "generation-error"
+  | "restoring"
+  | "recovery"
+  | "story";
 
 const cheers = [
   "Hi there! I'm Sparkle! Let's make a story together!",
@@ -25,16 +41,16 @@ const cheers = [
   "Don't worry, every hero has fears!",
   "Almost there, brave storyteller!",
   "One of my favorites too!",
-  "Last one — then it's story time!",
+  "Last one - then it's story time!",
 ];
 
 const writingMessages = [
-  "Sparkle is writing your story… ✨",
-  "Dipping the quill in stardust… 🖋️",
-  "Sprinkling in a little magic… 🪄",
-  "Painting the castle towers… 🏰",
-  "Waking up the friendly dragons… 🐉",
-  "Almost ready for story time… 📖",
+  "Sparkle is writing your opening...",
+  "Dipping the quill in stardust...",
+  "Sprinkling in a little magic...",
+  "Painting the castle towers...",
+  "Waking up the friendly dragons...",
+  "Almost ready for story time...",
 ];
 
 function StoryText({
@@ -42,121 +58,302 @@ function StoryText({
   answers,
 }: {
   text: string;
-  answers: Record<string, string>;
+  answers: Readonly<Record<string, string>>;
 }) {
   const segments = highlightAnswers(text, answers);
   return (
     <p className="whitespace-pre-line text-lg leading-9 text-slate-800 sm:text-xl">
-      {segments.map((seg, i) =>
-        seg.highlight ? (
+      {segments.map((segment, index) =>
+        segment.highlight ? (
           <mark
-            key={i}
+            key={index}
             className="rounded-md bg-amber-100 px-1 font-bold text-amber-700"
           >
-            {seg.text}
+            {segment.text}
           </mark>
         ) : (
-          <span key={i}>{seg.text}</span>
+          <span key={index}>{segment.text}</span>
         )
       )}
     </p>
   );
 }
 
-export default function StoryGame({ slug }: { slug: string }) {
+function getStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function storageWarningFor(result: SaveStoryResult): string | null {
+  if (result.ok) return null;
+  if (result.reason === "limit-reached") {
+    return "This story is open, but it could not be saved because My Stories is full.";
+  }
+  return "This story is open, but recent changes may not survive a refresh.";
+}
+
+export default function StoryGame({
+  slug,
+  initialStoryId,
+}: {
+  slug: string;
+  initialStoryId?: string | null;
+}) {
+  const router = useRouter();
   const category = getCategory(slug)!;
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [phase, setPhase] = useState<"questions" | "writing" | "story">(
-    "questions"
+  const [phase, setPhase] = useState<Phase>(
+    initialStoryId !== undefined ? "restoring" : "questions"
   );
-  const [story, setStory] = useState<Story | null>(null);
-  const [sceneImages, setSceneImages] = useState<SceneImages>([
-    null,
-    null,
-    null,
-  ]);
-  const [writingMsg, setWritingMsg] = useState(0);
-
-  useEffect(() => {
-    if (phase !== "writing") return;
-    const id = setInterval(() => {
-      setWritingMsg((i) => (i + 1) % writingMessages.length);
-    }, 2200);
-    return () => clearInterval(id);
-  }, [phase]);
+  const [story, setStory] = useState<BranchingStory | null>(null);
+  const [writingMessage, setWritingMessage] = useState(0);
+  const [generationError, setGenerationError] = useState("");
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const [recoveryMessage, setRecoveryMessage] = useState("");
+  const runIdRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const inMemoryStoryIdRef = useRef<string | null>(null);
+  const recoveryHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const questions = category.questions;
   const question = questions[step];
-  const current = answers[question?.id] ?? "";
-  const canContinue = current.trim().length > 0;
+  const currentAnswer = answers[question?.id] ?? "";
+  const canContinue = currentAnswer.trim().length > 0;
 
-  async function finish() {
-    setWritingMsg(0);
-    setPhase("writing");
-    setSceneImages([null, null, null]);
-    window.scrollTo({ top: 0 });
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-    // The text frame flips us into the story view (generated story, or the
-    // template on the fallback signal). Later image frames crossfade bespoke
-    // art over each scene's static SVG. settle() guards a single text handoff.
-    let settled = false;
-    const settle = (generated: Story | null) => {
-      if (settled) return;
-      settled = true;
-      setStory(generated ?? renderTemplateStory(category, answers));
-      setPhase("story");
-    };
+  useEffect(() => {
+    if (phase !== "writing") return;
+    const id = window.setInterval(() => {
+      setWritingMessage((current) => (current + 1) % writingMessages.length);
+    }, 2200);
+    return () => window.clearInterval(id);
+  }, [phase]);
 
-    try {
-      const res = await fetch("/api/story", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ category: slug, answers }),
-      });
-      if (!res.ok || !res.body) {
-        settle(null);
+  useEffect(() => {
+    if (phase === "recovery") {
+      recoveryHeadingRef.current?.focus();
+    }
+  }, [phase]);
+
+  useEffect(() => {
+    if (initialStoryId === undefined) {
+      return;
+    }
+    if (inMemoryStoryIdRef.current === initialStoryId) return;
+
+    const id = window.setTimeout(() => {
+      if (
+        initialStoryId === null ||
+        initialStoryId.trim().length === 0
+      ) {
+        setRecoveryMessage("That saved story link is not valid.");
+        setPhase("recovery");
         return;
       }
-      for await (const frame of readFrames(res.body)) {
-        if (frame.type === "text") {
-          settle("story" in frame ? frame.story : null);
-        } else if (frame.type === "image") {
-          setSceneImages((prev) => {
-            const next = [...prev] as SceneImages;
-            next[frame.index] = frame.dataUri;
-            return next;
-          });
-        }
+
+      const storage = getStorage();
+      if (!storage) {
+        setRecoveryMessage(
+          "My Stories cannot be opened in this browser right now."
+        );
+        setPhase("recovery");
+        return;
       }
-      settle(null);
-    } catch {
-      settle(null);
-    }
-  }
 
-  function next() {
-    if (!canContinue) return;
-    if (step === questions.length - 1) {
-      void finish();
-    } else {
-      setStep(step + 1);
-    }
-  }
+      const result = loadStory(storage, initialStoryId);
+      if (!result.ok) {
+        setRecoveryMessage(
+          "My Stories could not be read, but you can start a new adventure."
+        );
+        setPhase("recovery");
+        return;
+      }
+      if (!result.story || result.story.category !== slug) {
+        setRecoveryMessage("That saved story was not found on this device.");
+        setPhase("recovery");
+        return;
+      }
 
-  function restart() {
+      inMemoryStoryIdRef.current = result.story.id;
+      setStory(result.story);
+      setAnswers({ ...result.story.answers });
+      setPhase("story");
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [initialStoryId, slug]);
+
+  function resetToQuestions() {
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    inMemoryStoryIdRef.current = null;
     setAnswers({});
     setStep(0);
     setStory(null);
-    setSceneImages([null, null, null]);
+    setWritingMessage(0);
+    setGenerationError("");
+    setStorageWarning(null);
+    setRecoveryMessage("");
     setPhase("questions");
+    router.replace(`/play/${slug}`, { scroll: false });
     window.scrollTo({ top: 0 });
+  }
+
+  function returnToQuestions() {
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setGenerationError("");
+    setPhase("questions");
+    setStep(questions.length - 1);
+    window.scrollTo({ top: 0 });
+  }
+
+  function normalizedAnswers(): Record<string, string> {
+    return Object.fromEntries(
+      questions.map((item) => [item.id, answers[item.id]?.trim() ?? ""])
+    );
+  }
+
+  async function generateOpening() {
+    const lockedAnswers = normalizedAnswers();
+    const runId = ++runIdRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const isCurrent = () => runIdRef.current === runId;
+
+    setWritingMessage(0);
+    setGenerationError("");
+    setStorageWarning(null);
+    setPhase("writing");
+    window.scrollTo({ top: 0 });
+
+    try {
+      const response = await fetch("/api/story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: slug,
+          operation: "opening",
+          answers: lockedAnswers,
+          activePath: [],
+        }),
+        signal: controller.signal,
+      });
+      const payload: unknown = await response.json();
+      if (!isCurrent()) return;
+
+      const generated = response.ok
+        ? parseOpeningGenerationResult(payload)
+        : null;
+      if (!generated) {
+        const message =
+          typeof payload === "object" &&
+          payload !== null &&
+          "error" in payload &&
+          typeof payload.error === "object" &&
+          payload.error !== null &&
+          "message" in payload.error &&
+          typeof payload.error.message === "string"
+            ? payload.error.message
+            : "Sparkle lost the story thread. Please try again.";
+        setGenerationError(message);
+        setPhase("generation-error");
+        return;
+      }
+
+      const nextStory = buildOpeningStory(generated, lockedAnswers);
+      const storage = getStorage();
+      const saveResult = storage
+        ? saveNewStory(storage, nextStory)
+        : ({ ok: false, reason: "write-failed" } as const);
+
+      inMemoryStoryIdRef.current = nextStory.id;
+      setAnswers(lockedAnswers);
+      setStory(nextStory);
+      setStorageWarning(storageWarningFor(saveResult));
+      setPhase("story");
+      router.replace(`/play/${slug}?story=${encodeURIComponent(nextStory.id)}`, {
+        scroll: false,
+      });
+      window.scrollTo({ top: 0 });
+    } catch (error) {
+      if (
+        !isCurrent() ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
+      setGenerationError(
+        "Sparkle lost the story thread. Please check your connection and try again."
+      );
+      setPhase("generation-error");
+    } finally {
+      if (isCurrent()) {
+        abortRef.current = null;
+      }
+    }
+  }
+
+  function buildOpeningStory(
+    generated: OpeningGenerationResult,
+    lockedAnswers: Record<string, string>
+  ): BranchingStory {
+    const now = new Date().toISOString();
+    return createOpeningStory({
+      storyId: crypto.randomUUID(),
+      rootNodeId: crypto.randomUUID(),
+      choiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      category: slug,
+      title: generated.title,
+      answers: lockedAnswers,
+      scene: {
+        text: generated.scene.text,
+        mapLabel: generated.scene.mapLabel,
+        suggestions: generated.scene.suggestions,
+      },
+      now,
+    });
+  }
+
+  function nextQuestion() {
+    if (!canContinue) return;
+    if (step === questions.length - 1) {
+      void generateOpening();
+    } else {
+      setStep((current) => current + 1);
+    }
+  }
+
+  if (phase === "restoring") {
+    return (
+      <div className="flex flex-1 items-center justify-center px-6 py-12">
+        <main className="text-center" aria-live="polite" aria-busy="true">
+          <Image
+            src="/illustrations/mascot.svg"
+            alt=""
+            width={104}
+            height={104}
+            className="sf-float mx-auto"
+          />
+          <p className="mt-6 font-display text-2xl font-bold text-indigo-950">
+            Opening your saved story...
+          </p>
+        </main>
+      </div>
+    );
   }
 
   if (phase === "writing") {
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12">
-        <main className="text-center">
+        <main className="text-center" aria-live="polite" aria-busy="true">
           <Image
             src="/illustrations/mascot.svg"
             alt="Sparkle the dragon"
@@ -165,17 +362,17 @@ export default function StoryGame({ slug }: { slug: string }) {
             className="sf-float mx-auto"
           />
           <p
-            key={writingMsg}
+            key={writingMessage}
             className="sf-pop-in mt-6 font-display text-2xl font-bold text-indigo-950"
           >
-            {writingMessages[writingMsg]}
+            {writingMessages[writingMessage]}
           </p>
-          <div className="mt-6 flex justify-center gap-2">
-            {writingMessages.map((_, i) => (
+          <div aria-hidden="true" className="mt-6 flex justify-center gap-2">
+            {writingMessages.map((_, index) => (
               <span
-                key={i}
+                key={index}
                 className={`h-2 w-2 rounded-full transition-colors duration-300 ${
-                  i === writingMsg ? "bg-amber-400" : "bg-indigo-200"
+                  index === writingMessage ? "bg-amber-400" : "bg-indigo-200"
                 }`}
               />
             ))}
@@ -185,122 +382,183 @@ export default function StoryGame({ slug }: { slug: string }) {
     );
   }
 
-  if (phase === "story" && story) {
+  if (phase === "generation-error") {
     return (
-      <div className="flex-1 px-6 py-12">
-        <Confetti />
-        <main className="mx-auto w-full max-w-2xl">
-          <p
-            className="sf-fade-up text-center font-display text-lg font-bold uppercase tracking-wide text-indigo-400"
-            style={{ animationDelay: "80ms" }}
-          >
-            {category.emoji} {category.title}
-          </p>
-          <h1 className="sf-title-pop mt-2 text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
-            {story.title}
+      <div className="flex flex-1 items-center justify-center px-6 py-12">
+        <main className="w-full max-w-lg text-center">
+          <Image
+            src="/illustrations/mascot.svg"
+            alt="Sparkle the dragon"
+            width={104}
+            height={104}
+            className="mx-auto"
+          />
+          <h1 className="mt-5 font-display text-3xl font-bold text-indigo-950">
+            The story page needs another try
           </h1>
-          <p
-            className="sf-fade-up mt-3 text-center text-slate-500"
-            style={{ animationDelay: "320ms" }}
-          >
-            A story starring {answers.name?.trim()}
+          <p role="alert" className="mt-3 text-lg text-slate-600">
+            {generationError}
           </p>
-
-          <div className="mt-10 space-y-10">
-            {story.scenes.map((sceneText, i) => (
-              <Reveal key={i} delay={i === 0 ? 400 : 0}>
-                <section className="group overflow-hidden rounded-3xl bg-white shadow-md">
-                  <SceneImage
-                    svgSrc={category.scenes[i].image}
-                    alt={category.scenes[i].alt}
-                    bespoke={sceneImages[i]}
-                  />
-                  <div className="p-7 sm:p-9">
-                    <StoryText text={sceneText} answers={answers} />
-                  </div>
-                </section>
-              </Reveal>
-            ))}
-          </div>
-
-          <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
             <button
-              onClick={() => void finish()}
-              className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:bg-amber-300 hover:shadow-lg hover:shadow-amber-400/50 active:translate-y-0 active:scale-95"
+              type="button"
+              onClick={() => void generateOpening()}
+              className="rounded-full bg-amber-400 px-7 py-3 font-bold text-indigo-950 shadow-md transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
-              <span className="relative z-10">✨ Tell it again!</span>
-              <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
-                <span className="sf-sheen absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-white/60 to-transparent" />
-              </span>
-              <span
-                aria-hidden="true"
-                className="sf-star pointer-events-none absolute -top-1.5 left-6 h-3 w-3 bg-white"
-              />
-              <span
-                aria-hidden="true"
-                className="sf-star pointer-events-none absolute -bottom-1 right-9 h-2.5 w-2.5 bg-amber-100"
-                style={{ animationDelay: "160ms" }}
-              />
-              <span
-                aria-hidden="true"
-                className="sf-star pointer-events-none absolute -right-1.5 top-2 h-2 w-2 bg-white"
-                style={{ animationDelay: "320ms" }}
-              />
+              Try again
             </button>
             <button
-              onClick={restart}
-              className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white hover:shadow-md hover:shadow-indigo-300/50 active:translate-y-0 active:scale-95"
+              type="button"
+              onClick={returnToQuestions}
+              className="rounded-full border-2 border-indigo-300 px-7 py-3 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
-              <span className="relative z-10">🔄 Play again</span>
-              <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
-                <span className="sf-sheen absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-indigo-200/50 to-transparent" />
-              </span>
-              <span
-                aria-hidden="true"
-                className="sf-star pointer-events-none absolute -top-1.5 right-6 h-2.5 w-2.5 bg-indigo-400"
-              />
-              <span
-                aria-hidden="true"
-                className="sf-star pointer-events-none absolute -bottom-1 left-8 h-2 w-2 bg-amber-400"
-                style={{ animationDelay: "220ms" }}
-              />
+              Change my answers
             </button>
-            <Link
-              href="/"
-              className="group relative inline-flex items-center justify-center whitespace-nowrap rounded-full border-2 border-indigo-300 px-8 py-3 text-lg font-bold text-indigo-800 transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:border-indigo-500 hover:bg-white hover:shadow-md hover:shadow-indigo-300/50 active:translate-y-0 active:scale-95"
-            >
-              <span className="relative z-10">🏰 Pick another adventure</span>
-              <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-full">
-                <span className="sf-sheen absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-indigo-200/50 to-transparent" />
-              </span>
-              <span
-                aria-hidden="true"
-                className="sf-star pointer-events-none absolute -top-1.5 right-6 h-2.5 w-2.5 bg-indigo-400"
-              />
-              <span
-                aria-hidden="true"
-                className="sf-star pointer-events-none absolute -bottom-1 left-8 h-2 w-2 bg-amber-400"
-                style={{ animationDelay: "220ms" }}
-              />
-            </Link>
           </div>
         </main>
       </div>
     );
   }
 
+  if (phase === "recovery") {
+    return (
+      <div className="flex flex-1 items-center justify-center px-6 py-12">
+        <main className="w-full max-w-lg text-center">
+          <Image
+            src="/illustrations/mascot.svg"
+            alt="Sparkle the dragon"
+            width={104}
+            height={104}
+            className="mx-auto"
+          />
+          <h1
+            ref={recoveryHeadingRef}
+            tabIndex={-1}
+            className="mt-5 font-display text-3xl font-bold text-indigo-950 outline-none"
+          >
+            We could not open that story
+          </h1>
+          <p className="mt-3 text-lg text-slate-600">{recoveryMessage}</p>
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              href="/stories"
+              className="rounded-full bg-amber-400 px-7 py-3 font-bold text-indigo-950 shadow-md transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            >
+              My Stories
+            </Link>
+            <button
+              type="button"
+              onClick={resetToQuestions}
+              className="rounded-full border-2 border-indigo-300 px-7 py-3 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            >
+              Start a new story
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (phase === "story" && story) {
+    const root = story.nodes[story.rootNodeId];
+    const illustration = getStoryIllustration(category, "opening", 0);
+
+    return (
+      <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
+        <main className="mx-auto w-full max-w-3xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href="/stories"
+              className="font-bold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            >
+              My Stories
+            </Link>
+            <button
+              type="button"
+              onClick={resetToQuestions}
+              className="rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            >
+              Start a new story
+            </button>
+          </div>
+
+          {storageWarning && (
+            <p
+              role="status"
+              className="mt-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 font-semibold text-amber-900"
+            >
+              {storageWarning}
+            </p>
+          )}
+
+          <p className="mt-8 text-center font-display text-base font-bold uppercase text-indigo-500">
+            {category.emoji} {category.title}
+          </p>
+          <h1 className="mt-2 [overflow-wrap:anywhere] text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
+            {story.title}
+          </h1>
+          <p className="mt-3 text-center text-slate-500">
+            A story starring {story.answers.name}
+          </p>
+
+          <article className="mt-9 overflow-hidden rounded-lg bg-white shadow-md">
+            <div className="flex justify-center bg-sky-50 p-5 sm:p-7">
+              <Image
+                src={illustration.src}
+                alt={illustration.alt}
+                width={560}
+                height={320}
+                priority
+                className="h-auto max-h-72 w-auto max-w-full"
+              />
+            </div>
+            <div className="p-6 sm:p-9">
+              <p className="mb-4 font-display text-sm font-bold uppercase text-indigo-500">
+                {root.mapLabel}
+              </p>
+              <StoryText text={root.text} answers={story.answers} />
+            </div>
+          </article>
+
+          <section aria-labelledby="next-choices" className="mt-8">
+            <h2
+              id="next-choices"
+              className="text-center font-display text-2xl font-bold text-indigo-950"
+            >
+              What could happen next?
+            </h2>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              {root.choices.map((choice) => (
+                <li
+                  key={choice.id}
+                  className="min-w-0 rounded-lg border-2 border-indigo-200 bg-white px-5 py-4 text-center text-lg font-bold text-indigo-900 shadow-sm"
+                >
+                  <span className="[overflow-wrap:anywhere]">
+                    {choice.label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex-1 px-6 py-10">
+    <div className="flex-1 px-4 py-10 sm:px-6">
       <main className="mx-auto w-full max-w-xl">
         <Link
           href="/"
-          className="text-sm font-bold text-indigo-700 hover:underline"
+          className="text-sm font-bold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
         >
-          ← All adventures
+          All adventures
         </Link>
 
         <div className="mt-4 flex items-center gap-3">
-          <span className="text-4xl">{category.emoji}</span>
+          <span aria-hidden="true" className="text-4xl">
+            {category.emoji}
+          </span>
           <div>
             <h1 className="font-display text-2xl font-bold text-indigo-950">
               {category.title}
@@ -311,7 +569,14 @@ export default function StoryGame({ slug }: { slug: string }) {
           </div>
         </div>
 
-        <div className="mt-4 h-3 w-full overflow-hidden rounded-full bg-white shadow-inner">
+        <div
+          role="progressbar"
+          aria-label="Questionnaire progress"
+          aria-valuemin={1}
+          aria-valuemax={questions.length}
+          aria-valuenow={step + 1}
+          className="mt-4 h-3 w-full overflow-hidden rounded-full bg-white shadow-inner"
+        >
           <div
             className="relative h-full overflow-hidden rounded-full bg-amber-400 transition-[width] duration-500 ease-out"
             style={{ width: `${((step + 1) / questions.length) * 100}%` }}
@@ -328,7 +593,7 @@ export default function StoryGame({ slug }: { slug: string }) {
             height={72}
             className="sf-float hidden shrink-0 sm:block"
           />
-          <div className="relative rounded-2xl bg-indigo-100 px-4 py-2 text-sm font-semibold text-indigo-900">
+          <div className="relative rounded-lg bg-indigo-100 px-4 py-2 text-sm font-semibold text-indigo-900">
             <span key={step} className="sf-pop-in inline-block">
               {cheers[step % cheers.length]}
             </span>
@@ -337,11 +602,11 @@ export default function StoryGame({ slug }: { slug: string }) {
         </div>
 
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            next();
+          onSubmit={(event) => {
+            event.preventDefault();
+            nextQuestion();
           }}
-          className="mt-4 rounded-3xl bg-white p-8 shadow-lg"
+          className="mt-4 rounded-lg bg-white p-6 shadow-lg sm:p-8"
         >
           <div key={question.id} className="sf-pop-in">
             <label
@@ -354,31 +619,36 @@ export default function StoryGame({ slug }: { slug: string }) {
               id="answer"
               type={question.type ?? "text"}
               min={question.type === "number" ? 1 : undefined}
+              max={question.type === "number" ? 17 : undefined}
+              maxLength={question.type === "number" ? 2 : 160}
               autoFocus
               autoComplete="off"
-              value={current}
-              onChange={(e) =>
-                setAnswers({ ...answers, [question.id]: e.target.value })
+              value={currentAnswer}
+              onChange={(event) =>
+                setAnswers((current) => ({
+                  ...current,
+                  [question.id]: event.target.value,
+                }))
               }
               placeholder={question.placeholder}
-              className="mt-4 w-full rounded-2xl border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-lg text-indigo-950 outline-none transition-[border-color,box-shadow,transform] duration-200 ease-out placeholder:text-slate-400 focus:scale-[1.01] focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)]"
+              className="mt-4 w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-lg text-indigo-950 outline-none transition-[border-color,box-shadow,transform] duration-200 ease-out placeholder:text-slate-400 focus:scale-[1.01] focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)]"
             />
           </div>
-          <div className="mt-6 flex items-center justify-between">
+          <div className="mt-6 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => setStep(Math.max(0, step - 1))}
+              onClick={() => setStep((current) => Math.max(0, current - 1))}
               disabled={step === 0}
               className="rounded-full px-5 py-2 font-bold text-slate-500 transition-colors enabled:hover:bg-slate-100 enabled:active:scale-95 disabled:opacity-40"
             >
-              ← Back
+              Back
             </button>
             <button
               type="submit"
               disabled={!canContinue}
-              className="rounded-full bg-amber-400 px-8 py-3 text-lg font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out enabled:hover:-translate-y-0.5 enabled:hover:bg-amber-300 enabled:hover:shadow-lg enabled:active:translate-y-0 enabled:active:scale-95 disabled:opacity-40"
+              className="rounded-full bg-amber-400 px-6 py-3 text-base font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out enabled:hover:-translate-y-0.5 enabled:hover:bg-amber-300 enabled:hover:shadow-lg enabled:active:translate-y-0 enabled:active:scale-95 disabled:opacity-40 sm:px-8 sm:text-lg"
             >
-              {step === questions.length - 1 ? "✨ Make my story!" : "Next →"}
+              {step === questions.length - 1 ? "Make my story!" : "Next"}
             </button>
           </div>
         </form>

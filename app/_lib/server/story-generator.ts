@@ -7,18 +7,20 @@ import {
   type Schema,
   type SafetySetting,
 } from "@google/genai";
-import type { Story } from "../story";
+import {
+  parseOpeningGenerationResult,
+  type OpeningGenerationRequest,
+  type OpeningGenerationResult,
+} from "../story-generation";
 
 export const GEMINI_MODEL = "gemini-2.5-flash";
-
-// The single knob balancing "AI story" vs. "child left waiting". If generation
-// exceeds this, we abandon it and serve the template story instead.
 export const TIMEOUT_MS = 15_000;
 
-export type StoryFailure = {
+export type StoryGenerationFailure = {
   ok: false;
   reason:
     | "unsupported-category"
+    | "unsupported-operation"
     | "missing-key"
     | "api-error"
     | "timeout"
@@ -26,25 +28,35 @@ export type StoryFailure = {
     | "malformed";
 };
 
-export type StoryResult = { ok: true; story: Story } | StoryFailure;
+export type StoryGenerationResult =
+  | { ok: true; result: OpeningGenerationResult }
+  | StoryGenerationFailure;
 
-const storySchema: Schema = {
+const openingSchema: Schema = {
   type: Type.OBJECT,
   properties: {
     title: {
       type: Type.STRING,
-      description: "An exciting storybook title starring the child by name",
+      description: "A stable storybook title for the complete branching story",
     },
-    scenes: {
+    text: {
+      type: Type.STRING,
+      description: "The opening scene, between 90 and 140 words",
+    },
+    mapLabel: {
+      type: Type.STRING,
+      description: "A concise label of no more than eight words",
+    },
+    suggestions: {
       type: Type.ARRAY,
-      description: "Exactly three scene texts, in story order",
+      description: "Exactly two distinct next decisions for the hero",
       items: { type: Type.STRING },
-      minItems: "3",
-      maxItems: "3",
+      minItems: "2",
+      maxItems: "2",
     },
   },
-  required: ["title", "scenes"],
-  propertyOrdering: ["title", "scenes"],
+  required: ["title", "text", "mapLabel", "suggestions"],
+  propertyOrdering: ["title", "text", "mapLabel", "suggestions"],
 };
 
 const safetySettings: SafetySetting[] = [
@@ -72,39 +84,80 @@ const answerLabels: Record<string, string> = {
   quality: "Their best quality",
 };
 
-function buildPrompt(answers: Record<string, string>): string {
-  const answerLines = Object.entries(answerLabels)
-    .map(([id, label]) => `- ${label}: ${JSON.stringify(answers[id]?.trim() ?? "")}`)
-    .join("\n");
-
-  return `You are Sparkle, a warm and playful dragon who tells bedtime stories to young children. Write a brand-new, one-of-a-kind fairytale adventure in exactly three scenes, set in a magical kingdom, starring the child described below.
-
-The child's answers (their own words):
-${answerLines}
-
-Scene beats (they must match, in this order, because each scene is illustrated):
-1. The story opens in and around a fairytale castle in the magical kingdom, introducing the hero, their sidekick, and the call to adventure.
-2. A perilous journey: the hero encounters the thing that scares them and finds a way past it using what makes them special.
-3. A triumphant arrival at their dream destination, the adventure's happy resolution, and a joyful celebration.
-
-Rules:
-- Weave every single answer into the story using the child's exact words verbatim (except an answer that is inappropriate — see below).
-- The child is the age given above. Match vocabulary and sentence complexity to that age: very simple short sentences for young children, a bit richer and more complex for older ones.
-- Each scene should be roughly 100 to 180 words.
-- Warm, read-aloud fairytale tone, full of wonder.
-- Strictly age-appropriate for young children: nothing scarier than mildly spooky, no violence, no romance, no grown-up themes.
-- If any answer is rude, violent, or otherwise unsuitable for a children's story, do NOT repeat it. Gently soften it or work around it so the story stays sweet.
-- Give the story an exciting title that stars the child by name, like a real storybook.
-- Make this story feel fresh and surprising — invent new characters, places, and twists rather than following a formula.`;
+function describeReadingLevel(age: number): string {
+  if (age <= 5) {
+    return "Use very familiar words, short sentences, and clear repetition.";
+  }
+  if (age <= 8) {
+    return "Use clear everyday vocabulary and mostly short sentences.";
+  }
+  if (age <= 12) {
+    return "Use varied vocabulary and a mix of short and medium sentences.";
+  }
+  return "Use richer vocabulary and more layered sentences while remaining easy to read aloud.";
 }
 
-export async function generateStory(
-  category: string,
-  answers: Record<string, string>
-): Promise<StoryResult> {
-  if (category !== "magical-kingdom") {
+function buildOpeningPrompt(answers: Record<string, string>): string {
+  const answerLines = Object.entries(answerLabels)
+    .map(
+      ([id, label]) =>
+        `- ${label}: ${JSON.stringify(answers[id]?.trim() ?? "")}`
+    )
+    .join("\n");
+  const age = Number(answers.age);
+
+  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Write only the opening scene of a brand-new adventure set in a magical kingdom.
+
+The child's questionnaire answers:
+${answerLines}
+
+Opening requirements:
+- Write 90 to 140 words.
+- Establish ${answers.name} as the ${answers.heroType}, introduce ${answers.sidekick} as the sidekick, and end with a clear call to adventure.
+- Use a few other questionnaire details naturally, but do not force every answer into this first scene.
+- ${describeReadingLevel(age)}
+- Keep the story strictly child-safe: no violence, cruelty, romance, adult themes, dangerous instructions, or horror. Mild storybook suspense is acceptable.
+- Never repeat an answer that is rude, violent, sexual, hateful, or otherwise unsuitable. Quietly omit or soften it.
+- Give the overall story one exciting title that can remain stable as the adventure branches.
+- Give the scene a concise map label of no more than eight words.
+- Suggest exactly two distinct, concrete, age-appropriate decisions that could meaningfully change the next scene.
+- Keep each suggestion short and written as an action the hero can choose.
+- Return only the requested JSON fields.`;
+}
+
+function parseProviderResult(value: unknown): OpeningGenerationResult | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const { title, text, mapLabel, suggestions } = value as {
+    title?: unknown;
+    text?: unknown;
+    mapLabel?: unknown;
+    suggestions?: unknown;
+  };
+  return parseOpeningGenerationResult({
+    operation: "opening",
+    title,
+    scene: {
+      text,
+      mapLabel,
+      normalizedDecision: null,
+      isEnding: false,
+      suggestions,
+    },
+  });
+}
+
+export async function generateStoryScene(
+  request: OpeningGenerationRequest
+): Promise<StoryGenerationResult> {
+  if (request.category !== "magical-kingdom") {
     return { ok: false, reason: "unsupported-category" };
   }
+  if (request.operation !== "opening") {
+    return { ok: false, reason: "unsupported-operation" };
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return { ok: false, reason: "missing-key" };
@@ -117,10 +170,10 @@ export async function generateStory(
   try {
     const response = await ai.models.generateContent({
       model: GEMINI_MODEL,
-      contents: buildPrompt(answers),
+      contents: buildOpeningPrompt(request.answers),
       config: {
         responseMimeType: "application/json",
-        responseSchema: storySchema,
+        responseSchema: openingSchema,
         safetySettings,
         abortSignal: controller.signal,
       },
@@ -141,25 +194,13 @@ export async function generateStory(
   if (!text) {
     return { ok: false, reason: "safety" };
   }
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (isStory(parsed)) {
-      return { ok: true, story: parsed };
-    }
-  } catch {
-    // fall through
-  }
-  return { ok: false, reason: "malformed" };
-}
 
-function isStory(value: unknown): value is Story {
-  if (typeof value !== "object" || value === null) return false;
-  const { title, scenes } = value as { title?: unknown; scenes?: unknown };
-  return (
-    typeof title === "string" &&
-    title.trim().length > 0 &&
-    Array.isArray(scenes) &&
-    scenes.length === 3 &&
-    scenes.every((s) => typeof s === "string" && s.trim().length > 0)
-  );
+  try {
+    const result = parseProviderResult(JSON.parse(text));
+    return result
+      ? { ok: true, result }
+      : { ok: false, reason: "malformed" };
+  } catch {
+    return { ok: false, reason: "malformed" };
+  }
 }
