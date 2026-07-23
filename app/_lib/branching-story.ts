@@ -295,6 +295,34 @@ export function getActivePath(
   return null;
 }
 
+export type NavigateToNodeResult =
+  | { ok: true; story: BranchingStory }
+  | {
+      ok: false;
+      reason: "node-not-found" | "already-current" | "invalid-time";
+    };
+
+export function navigateToNode(
+  story: BranchingStory,
+  nodeId: string,
+  now: string
+): NavigateToNodeResult {
+  if (!story.nodes[nodeId]) return { ok: false, reason: "node-not-found" };
+  if (story.currentNodeId === nodeId) {
+    return { ok: false, reason: "already-current" };
+  }
+  if (!isIsoDate(now)) return { ok: false, reason: "invalid-time" };
+
+  return {
+    ok: true,
+    story: {
+      ...story,
+      currentNodeId: nodeId,
+      updatedAt: now,
+    },
+  };
+}
+
 type ContinuationSceneInput = {
   text: string;
   mapLabel: string;

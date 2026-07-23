@@ -56,6 +56,11 @@ export default function StoryChoices({
               className="h-full w-full rounded-lg border-2 border-indigo-200 bg-white px-5 py-4 text-center text-lg font-bold text-indigo-900 shadow-sm transition enabled:hover:-translate-y-0.5 enabled:hover:border-indigo-400 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
               <span className="[overflow-wrap:anywhere]">{choice.label}</span>
+              {choice.childId && (
+                <span className="mt-1 block text-sm font-semibold text-indigo-500">
+                  Open this path again
+                </span>
+              )}
             </button>
           </li>
         ))}

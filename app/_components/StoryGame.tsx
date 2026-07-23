@@ -8,6 +8,7 @@ import {
   createOpeningStory,
   getActivePath,
   linkSuggestedContinuation,
+  navigateToNode,
   type BranchingStory,
   type StoryChoice,
 } from "../_lib/branching-story";
@@ -27,6 +28,7 @@ import {
 } from "../_lib/story-generation";
 import { getStoryIllustration } from "../_lib/story-illustrations";
 import StoryChoices from "./StoryChoices";
+import StoryPaths from "./StoryPaths";
 
 type Phase =
   | "questions"
@@ -194,11 +196,13 @@ export default function StoryGame({
     useState<InlineGenerationState>({ status: "idle" });
   const [storyStatus, setStoryStatus] = useState("");
   const [newSceneId, setNewSceneId] = useState<string | null>(null);
+  const [navigatedSceneId, setNavigatedSceneId] = useState<string | null>(null);
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const inMemoryStoryIdRef = useRef<string | null>(null);
   const recoveryHeadingRef = useRef<HTMLHeadingElement>(null);
   const newSceneRef = useRef<HTMLElement>(null);
+  const navigatedSceneRef = useRef<HTMLElement>(null);
 
   const questions = category.questions;
   const question = questions[step];
@@ -239,6 +243,19 @@ export default function StoryGame({
     });
     return () => window.cancelAnimationFrame(id);
   }, [newSceneId, story?.currentNodeId]);
+
+  useEffect(() => {
+    if (!navigatedSceneId || story?.currentNodeId !== navigatedSceneId) return;
+
+    const id = window.requestAnimationFrame(() => {
+      const target = navigatedSceneRef.current;
+      if (!target) return;
+      target.scrollIntoView({ behavior: "auto", block: "start" });
+      target.focus({ preventScroll: true });
+      setNavigatedSceneId(null);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [navigatedSceneId, story?.currentNodeId]);
 
   useEffect(() => {
     if (initialStoryId === undefined) {
@@ -285,6 +302,7 @@ export default function StoryGame({
       setInlineGeneration({ status: "idle" });
       setStoryStatus("");
       setNewSceneId(null);
+      setNavigatedSceneId(null);
       setPhase("story");
     }, 0);
     return () => window.clearTimeout(id);
@@ -305,6 +323,7 @@ export default function StoryGame({
     setInlineGeneration({ status: "idle" });
     setStoryStatus("");
     setNewSceneId(null);
+    setNavigatedSceneId(null);
     setPhase("questions");
     router.replace(`/play/${slug}`, { scroll: false });
     window.scrollTo({ top: 0 });
@@ -318,6 +337,7 @@ export default function StoryGame({
     setInlineGeneration({ status: "idle" });
     setStoryStatus("");
     setNewSceneId(null);
+    setNavigatedSceneId(null);
     setPhase("questions");
     setStep(questions.length - 1);
     window.scrollTo({ top: 0 });
@@ -385,6 +405,7 @@ export default function StoryGame({
       setInlineGeneration({ status: "idle" });
       setStoryStatus("Your opening scene is ready.");
       setNewSceneId(null);
+      setNavigatedSceneId(null);
       setPhase("story");
       router.replace(`/play/${slug}?story=${encodeURIComponent(nextStory.id)}`, {
         scroll: false,
@@ -564,11 +585,46 @@ export default function StoryGame({
     setInlineGeneration({ status: "idle" });
     setStoryStatus(`New scene added: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
+    setNavigatedSceneId(null);
   }
 
   function chooseSuggestion(choice: StoryChoice) {
     if (!story) return;
+    if (choice.childId) {
+      navigateStory(choice.childId);
+      return;
+    }
     void generateContinuation(story.currentNodeId, choice.id);
+  }
+
+  function navigateStory(nodeId: string) {
+    if (!story) return;
+    const destination = story.nodes[nodeId];
+    if (!destination) return;
+
+    const navigated = navigateToNode(story, nodeId, new Date().toISOString());
+    if (!navigated.ok) {
+      if (navigated.reason === "already-current") {
+        setStoryStatus(`You are at ${destination.mapLabel}.`);
+      }
+      return;
+    }
+
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, navigated.story)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    setStory(navigated.story);
+    setStorageWarning(storageWarningFor(saveResult));
+    setInlineGeneration({ status: "idle" });
+    setStoryStatus(`Now reading: ${destination.mapLabel}.`);
+    setNewSceneId(null);
+    setNavigatedSceneId(nodeId);
   }
 
   function retryContinuation() {
@@ -731,7 +787,7 @@ export default function StoryGame({
 
     return (
       <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
-        <main className="mx-auto w-full max-w-3xl">
+        <main className="mx-auto w-full max-w-6xl">
           <p aria-live="polite" className="sr-only">
             {storyStatus}
           </p>
@@ -770,74 +826,94 @@ export default function StoryGame({
             A story starring {story.answers.name}
           </p>
 
-          <div className="mt-9 space-y-8">
-            {path.map((scene, index) => {
-              const illustration = getStoryIllustration(
-                category,
-                index === 0 ? "opening" : "intermediate",
-                index
-              );
-              const headingId = `scene-heading-${scene.id}`;
+          <div className="mt-9 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="min-w-0">
+              <div className="space-y-8">
+                {path.map((scene, index) => {
+                  const illustration = getStoryIllustration(
+                    category,
+                    index === 0 ? "opening" : "intermediate",
+                    index
+                  );
+                  const headingId = `scene-heading-${scene.id}`;
 
-              return (
-                <div key={scene.id}>
-                  {scene.incomingDecision && (
-                    <div className="mb-4 flex items-center gap-3 px-2">
-                      <span
-                        aria-hidden="true"
-                        className="h-px flex-1 bg-indigo-200"
-                      />
-                      <p className="max-w-[80%] [overflow-wrap:anywhere] text-center text-sm font-bold text-indigo-700">
-                        You chose: {scene.incomingDecision}
-                      </p>
-                      <span
-                        aria-hidden="true"
-                        className="h-px flex-1 bg-indigo-200"
-                      />
-                    </div>
-                  )}
-                  <article
-                    ref={scene.id === newSceneId ? newSceneRef : undefined}
-                    tabIndex={scene.id === newSceneId ? -1 : undefined}
-                    aria-labelledby={headingId}
-                    className="scroll-mt-24 overflow-hidden rounded-lg bg-white shadow-md outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-700"
-                  >
-                    <div className="flex justify-center bg-sky-50 p-5 sm:p-7">
-                      <Image
-                        src={illustration.src}
-                        alt={illustration.alt}
-                        width={560}
-                        height={320}
-                        priority={index === 0}
-                        className="h-auto max-h-72 w-auto max-w-full"
-                      />
-                    </div>
-                    <div className="p-6 sm:p-9">
-                      <h2
-                        id={headingId}
-                        className="mb-4 font-display text-sm font-bold uppercase text-indigo-500"
+                  return (
+                    <div key={scene.id}>
+                      {scene.incomingDecision && (
+                        <div className="mb-4 flex items-center gap-3 px-2">
+                          <span
+                            aria-hidden="true"
+                            className="h-px flex-1 bg-indigo-200"
+                          />
+                          <p className="max-w-[80%] [overflow-wrap:anywhere] text-center text-sm font-bold text-indigo-700">
+                            You chose: {scene.incomingDecision}
+                          </p>
+                          <span
+                            aria-hidden="true"
+                            className="h-px flex-1 bg-indigo-200"
+                          />
+                        </div>
+                      )}
+                      <article
+                        ref={
+                          scene.id === newSceneId
+                            ? newSceneRef
+                            : scene.id === navigatedSceneId
+                              ? navigatedSceneRef
+                              : undefined
+                        }
+                        tabIndex={
+                          scene.id === newSceneId ||
+                          scene.id === navigatedSceneId
+                            ? -1
+                            : undefined
+                        }
+                        aria-labelledby={headingId}
+                        className="scroll-mt-24 overflow-hidden rounded-lg bg-white shadow-md outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-700"
                       >
-                        {scene.mapLabel}
-                      </h2>
-                      <StoryText text={scene.text} answers={story.answers} />
+                        <div className="flex justify-center bg-sky-50 p-5 sm:p-7">
+                          <Image
+                            src={illustration.src}
+                            alt={illustration.alt}
+                            width={560}
+                            height={320}
+                            priority={index === 0}
+                            className="h-auto max-h-72 w-auto max-w-full"
+                          />
+                        </div>
+                        <div className="p-6 sm:p-9">
+                          <h2
+                            id={headingId}
+                            className="mb-4 font-display text-sm font-bold uppercase text-indigo-500"
+                          >
+                            {scene.mapLabel}
+                          </h2>
+                          <StoryText
+                            text={scene.text}
+                            answers={story.answers}
+                          />
+                        </div>
+                      </article>
                     </div>
-                  </article>
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+
+              {pending && (
+                <PendingScene choiceLabel={inlineGeneration.choiceLabel} />
+              )}
+
+              <StoryChoices
+                node={currentNode}
+                pending={pending}
+                error={inlineError}
+                onChoose={chooseSuggestion}
+                onRetry={retryContinuation}
+              />
+            </div>
+
+            <StoryPaths story={story} onNavigate={navigateStory} />
           </div>
-
-          {pending && (
-            <PendingScene choiceLabel={inlineGeneration.choiceLabel} />
-          )}
-
-          <StoryChoices
-            node={currentNode}
-            pending={pending}
-            error={inlineError}
-            onChoose={chooseSuggestion}
-            onRetry={retryContinuation}
-          />
         </main>
       </div>
     );
