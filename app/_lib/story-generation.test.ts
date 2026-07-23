@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseConclusionGenerationResult,
   parseContinuationGenerationResult,
   parseOpeningGenerationResult,
   parseStoryGenerationRequest,
@@ -249,6 +250,132 @@ describe("parseContinuationGenerationResult", () => {
           suggestions: ["Smell the roses", "Listen closer"],
         },
       })
+    ).toBeNull();
+  });
+});
+
+describe("parseConclusionGenerationResult", () => {
+  const endingText = Array.from(
+    { length: 100 },
+    (_, index) => `word${index + 1}`
+  ).join(" ");
+
+  it("accepts a valid ending scene with no suggestions", () => {
+    expect(
+      parseConclusionGenerationResult({
+        operation: "conclusion",
+        scene: {
+          text: endingText,
+          mapLabel: "A Happy Return",
+          normalizedDecision: "Finish the adventure here",
+          isEnding: true,
+        },
+      })
+    ).toEqual({
+      operation: "conclusion",
+      scene: {
+        text: endingText,
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+        isEnding: true,
+      },
+    });
+  });
+
+  it("rejects an ending scene that also includes suggestions", () => {
+    expect(
+      parseConclusionGenerationResult({
+        operation: "conclusion",
+        scene: {
+          text: endingText,
+          mapLabel: "A Happy Return",
+          normalizedDecision: "Finish the adventure here",
+          isEnding: true,
+          suggestions: ["Smell the roses", "Listen closer"],
+        },
+      })
+    ).toBeNull();
+  });
+
+  it("rejects an ending scene shaped as non-ending or out of length bounds", () => {
+    expect(
+      parseConclusionGenerationResult({
+        operation: "conclusion",
+        scene: {
+          text: endingText,
+          mapLabel: "A Happy Return",
+          normalizedDecision: "Finish the adventure here",
+          isEnding: false,
+        },
+      })
+    ).toBeNull();
+
+    expect(
+      parseConclusionGenerationResult({
+        operation: "conclusion",
+        scene: {
+          text: Array.from({ length: 89 }, () => "word").join(" "),
+          mapLabel: "A Happy Return",
+          normalizedDecision: "Finish the adventure here",
+          isEnding: true,
+        },
+      })
+    ).toBeNull();
+  });
+
+  it("rejects an ending scene missing a normalized decision", () => {
+    expect(
+      parseConclusionGenerationResult({
+        operation: "conclusion",
+        scene: {
+          text: endingText,
+          mapLabel: "A Happy Return",
+          normalizedDecision: "",
+          isEnding: true,
+        },
+      })
+    ).toBeNull();
+  });
+});
+
+describe("parseStoryGenerationRequest conclusion operation", () => {
+  const validPathScene = {
+    text: "Mina and Pip discovered a moonlit gate beside the castle.",
+    mapLabel: "Moonlit Gate",
+    normalizedDecision: null,
+    isEnding: false,
+  };
+
+  it("accepts a conclusion request with an active path and no selected choice", () => {
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "conclusion",
+          answers: { name: "Mina", age: "8" },
+          activePath: [validPathScene],
+        },
+        ["name", "age"]
+      )
+    ).toEqual({
+      category: "magical-kingdom",
+      operation: "conclusion",
+      answers: { name: "Mina", age: "8" },
+      activePath: [validPathScene],
+    });
+  });
+
+  it("rejects a conclusion request with an empty active path", () => {
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "conclusion",
+          answers: { name: "Mina", age: "8" },
+          activePath: [],
+        },
+        ["name", "age"]
+      )
     ).toBeNull();
   });
 });

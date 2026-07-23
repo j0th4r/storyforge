@@ -40,9 +40,17 @@ export type ContinuationGenerationRequest = {
   selectedChoice: SelectedStoryChoice;
 };
 
+export type ConclusionGenerationRequest = {
+  category: string;
+  operation: "conclusion";
+  answers: Record<string, string>;
+  activePath: StoryPathScene[];
+};
+
 export type StoryGenerationRequest =
   | OpeningGenerationRequest
-  | ContinuationGenerationRequest;
+  | ContinuationGenerationRequest
+  | ConclusionGenerationRequest;
 
 export type OpeningGenerationResult = {
   operation: "opening";
@@ -67,9 +75,20 @@ export type ContinuationGenerationResult = {
   };
 };
 
+export type ConclusionGenerationResult = {
+  operation: "conclusion";
+  scene: {
+    text: string;
+    mapLabel: string;
+    normalizedDecision: string;
+    isEnding: true;
+  };
+};
+
 export type StoryGenerationResult =
   | OpeningGenerationResult
-  | ContinuationGenerationResult;
+  | ContinuationGenerationResult
+  | ConclusionGenerationResult;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -166,7 +185,9 @@ export function parseStoryGenerationRequest(
     !isRecord(value) ||
     typeof value.category !== "string" ||
     value.category.trim().length === 0 ||
-    (value.operation !== "opening" && value.operation !== "continuation")
+    (value.operation !== "opening" &&
+      value.operation !== "continuation" &&
+      value.operation !== "conclusion")
   ) {
     return null;
   }
@@ -182,8 +203,16 @@ export function parseStoryGenerationRequest(
     return { category, operation: "opening", answers, activePath: [] };
   }
 
+  if (value.operation === "conclusion") {
+    const activePath = parseStoryPath(value.activePath);
+    if (!activePath) return null;
+    return { category, operation: "conclusion", answers, activePath };
+  }
+
   const activePath = parseStoryPath(value.activePath);
-  if (!activePath || !isRecord(value.selectedChoice)) return null;
+  if (!activePath || !isRecord(value.selectedChoice)) {
+    return null;
+  }
   const source = value.selectedChoice.source;
   if (source !== "suggested" && source !== "custom") return null;
 
@@ -279,5 +308,48 @@ export function parseContinuationGenerationResult(
   return {
     operation: "continuation",
     scene: { ...scene, normalizedDecision: scene.normalizedDecision },
+  };
+}
+
+function parseEndingScene(value: unknown): {
+  text: string;
+  mapLabel: string;
+  normalizedDecision: string;
+} | null {
+  if (!isRecord(value)) return null;
+  const text = normalizeBoundedString(value.text, 1, 10_000);
+  const mapLabel = normalizeBoundedString(value.mapLabel, 1, 60);
+  if (
+    !text ||
+    !mapLabel ||
+    countWords(text) < SCENE_MIN_WORDS ||
+    countWords(text) > SCENE_MAX_WORDS ||
+    countWords(mapLabel) > 8 ||
+    value.isEnding !== true ||
+    ("suggestions" in value && value.suggestions !== undefined)
+  ) {
+    return null;
+  }
+
+  const normalizedDecision = normalizeBoundedString(
+    value.normalizedDecision,
+    1,
+    120
+  );
+  if (!normalizedDecision) return null;
+
+  return { text, mapLabel, normalizedDecision };
+}
+
+export function parseConclusionGenerationResult(
+  value: unknown
+): ConclusionGenerationResult | null {
+  if (!isRecord(value) || value.operation !== "conclusion") return null;
+  const scene = parseEndingScene(value.scene);
+  if (!scene) return null;
+
+  return {
+    operation: "conclusion",
+    scene: { ...scene, isEnding: true },
   };
 }

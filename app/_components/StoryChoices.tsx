@@ -10,17 +10,23 @@ export default function StoryChoices({
   pending,
   error,
   customChoiceError,
+  finishError,
   onChoose,
   onRetry,
   onSubmitCustomChoice,
+  onFinish,
+  onRetryFinish,
 }: {
   node: SceneNode;
   pending: boolean;
   error: string | null;
   customChoiceError: string | null;
+  finishError: string | null;
   onChoose: (choice: StoryChoice) => void;
   onRetry: () => void;
   onSubmitCustomChoice: (label: string) => void;
+  onFinish: () => void;
+  onRetryFinish: () => void;
 }) {
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [customValue, setCustomValue] = useState("");
@@ -176,11 +182,27 @@ export default function StoryChoices({
         )}
       </div>
 
+      {finishError && (
+        <div className="mt-5 rounded-lg border-2 border-rose-200 bg-rose-50 p-5 text-center">
+          <p role="alert" className="font-semibold text-rose-900">
+            {finishError}
+          </p>
+          <button
+            type="button"
+            onClick={onRetryFinish}
+            className="mt-4 rounded-full bg-indigo-700 px-6 py-3 font-bold text-white shadow-sm transition hover:bg-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+          >
+            Try finishing again
+          </button>
+        </div>
+      )}
+
       <div className="mt-4 flex justify-center">
         <button
           type="button"
-          disabled
-          className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-500 opacity-60"
+          onClick={onFinish}
+          disabled={pending}
+          className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
         >
           Finish this adventure
         </button>

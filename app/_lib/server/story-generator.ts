@@ -8,6 +8,7 @@ import {
   type SafetySetting,
 } from "@google/genai";
 import {
+  parseConclusionGenerationResult,
   parseContinuationGenerationResult,
   parseOpeningGenerationResult,
   type StoryGenerationRequest,
@@ -97,6 +98,27 @@ const continuationSchema: Schema = {
     "normalizedDecision",
     "suggestions",
   ],
+};
+
+const conclusionSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    text: {
+      type: Type.STRING,
+      description: "The concluding scene, between 90 and 140 words",
+    },
+    mapLabel: {
+      type: Type.STRING,
+      description: "A concise label of no more than eight words",
+    },
+    normalizedDecision: {
+      type: Type.STRING,
+      description:
+        "A short, child-safe label that restates the decision to finish the adventure",
+    },
+  },
+  required: ["text", "mapLabel", "normalizedDecision"],
+  propertyOrdering: ["text", "mapLabel", "normalizedDecision"],
 };
 
 const safetySettings: SafetySetting[] = [
@@ -223,6 +245,48 @@ Continuation requirements:
 - Return only the requested JSON fields.`;
 }
 
+function buildConclusionPrompt(
+  request: Extract<StoryGenerationRequest, { operation: "conclusion" }>
+): string {
+  const answerLines = Object.entries(answerLabels)
+    .map(
+      ([id, label]) =>
+        `- ${label}: ${JSON.stringify(request.answers[id]?.trim() ?? "")}`
+    )
+    .join("\n");
+  const pathLines = request.activePath
+    .map(
+      (scene, index) => `Scene ${index + 1}: ${JSON.stringify(scene.text)}
+Scene label: ${JSON.stringify(scene.mapLabel)}
+Decision leading here: ${
+        scene.normalizedDecision === null
+          ? "Opening scene"
+          : JSON.stringify(scene.normalizedDecision)
+      }`
+    )
+    .join("\n\n");
+  const age = Number(request.answers.age);
+
+  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Write the final, concluding scene of the active path of a story set in a magical kingdom. The creator has chosen to finish this adventure now.
+
+The child's immutable questionnaire answers:
+${answerLines}
+
+The active story path:
+${pathLines}
+
+Conclusion requirements:
+- Write exactly one final scene of 90 to 140 words that resolves the active path with a satisfying, happy ending.
+- Continue the existing characters, facts, tone, and unresolved action without recapping the whole path.
+- Use questionnaire details naturally when they fit, without forcing all of them into the scene.
+- ${describeReadingLevel(age)}
+- Keep the story strictly child-safe: no violence, cruelty, romance, adult themes, dangerous instructions, or horror. Mild storybook suspense is acceptable.
+- Return a concise normalizedDecision that restates the decision to finish the adventure in child-friendly language, such as a short phrase describing how the story wraps up.
+- Give the scene a concise map label of no more than eight words.
+- Do not present any further choices, decisions, or suggestions. The adventure ends here.
+- Return only the requested JSON fields.`;
+}
+
 function parseProviderResult(
   value: unknown,
   operation: StoryGenerationRequest["operation"]
@@ -237,28 +301,40 @@ function parseProviderResult(
     normalizedDecision?: unknown;
     suggestions?: unknown;
   };
-  return operation === "opening"
-    ? parseOpeningGenerationResult({
-        operation: "opening",
-        title,
-        scene: {
-          text,
-          mapLabel,
-          normalizedDecision: null,
-          isEnding: false,
-          suggestions,
-        },
-      })
-    : parseContinuationGenerationResult({
-        operation: "continuation",
-        scene: {
-          text,
-          mapLabel,
-          normalizedDecision,
-          isEnding: false,
-          suggestions,
-        },
-      });
+  if (operation === "opening") {
+    return parseOpeningGenerationResult({
+      operation: "opening",
+      title,
+      scene: {
+        text,
+        mapLabel,
+        normalizedDecision: null,
+        isEnding: false,
+        suggestions,
+      },
+    });
+  }
+  if (operation === "conclusion") {
+    return parseConclusionGenerationResult({
+      operation: "conclusion",
+      scene: {
+        text,
+        mapLabel,
+        normalizedDecision,
+        isEnding: true,
+      },
+    });
+  }
+  return parseContinuationGenerationResult({
+    operation: "continuation",
+    scene: {
+      text,
+      mapLabel,
+      normalizedDecision,
+      isEnding: false,
+      suggestions,
+    },
+  });
 }
 
 export async function generateStoryScene(
@@ -269,7 +345,8 @@ export async function generateStoryScene(
   }
   if (
     request.operation !== "opening" &&
-    request.operation !== "continuation"
+    request.operation !== "continuation" &&
+    request.operation !== "conclusion"
   ) {
     return { ok: false, reason: "unsupported-operation" };
   }
@@ -289,13 +366,17 @@ export async function generateStoryScene(
       contents:
         request.operation === "opening"
           ? buildOpeningPrompt(request.answers)
-          : buildContinuationPrompt(request),
+          : request.operation === "conclusion"
+            ? buildConclusionPrompt(request)
+            : buildContinuationPrompt(request),
       config: {
         responseMimeType: "application/json",
         responseSchema:
           request.operation === "opening"
             ? openingSchema
-            : continuationSchema,
+            : request.operation === "conclusion"
+              ? conclusionSchema
+              : continuationSchema,
         safetySettings,
         abortSignal: controller.signal,
       },

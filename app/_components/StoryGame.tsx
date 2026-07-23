@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   createOpeningStory,
   getActivePath,
+  linkConclusion,
   linkCustomContinuation,
   linkSuggestedContinuation,
   navigateToNode,
@@ -22,12 +23,15 @@ import {
   type SaveStoryResult,
 } from "../_lib/story-library";
 import {
+  parseConclusionGenerationResult,
   parseContinuationGenerationResult,
   parseOpeningGenerationResult,
+  type ConclusionGenerationResult,
   type ContinuationGenerationResult,
   type OpeningGenerationResult,
 } from "../_lib/story-generation";
 import { getStoryIllustration } from "../_lib/story-illustrations";
+import Confetti from "./Confetti";
 import StoryChoices from "./StoryChoices";
 import StoryPaths from "./StoryPaths";
 
@@ -56,6 +60,13 @@ type InlineGenerationState =
       choiceLabel: string;
     }
   | {
+      status: "pending";
+      kind: "finish";
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+    }
+  | {
       status: "error";
       kind: "suggested";
       parentNodeId: string;
@@ -67,6 +78,14 @@ type InlineGenerationState =
       status: "error";
       kind: "custom";
       isSafetyRejection: boolean;
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+      message: string;
+    }
+  | {
+      status: "error";
+      kind: "finish";
       parentNodeId: string;
       choiceId: string;
       choiceLabel: string;
@@ -228,6 +247,7 @@ export default function StoryGame({
   const [storyStatus, setStoryStatus] = useState("");
   const [newSceneId, setNewSceneId] = useState<string | null>(null);
   const [navigatedSceneId, setNavigatedSceneId] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const inMemoryStoryIdRef = useRef<string | null>(null);
@@ -241,6 +261,12 @@ export default function StoryGame({
   const canContinue = currentAnswer.trim().length > 0;
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (!celebrate) return;
+    const id = window.setTimeout(() => setCelebrate(false), 3200);
+    return () => window.clearTimeout(id);
+  }, [celebrate]);
 
   useEffect(() => {
     if (phase !== "writing") return;
@@ -767,6 +793,141 @@ export default function StoryGame({
     setNavigatedSceneId(null);
   }
 
+  async function generateConclusion(parentNodeId: string) {
+    if (!story || inlineGeneration.status === "pending") return;
+
+    const baseStory = story;
+    const parent = baseStory.nodes[parentNodeId];
+    const activePath = getActivePath(baseStory, parentNodeId);
+    if (
+      !parent ||
+      parent.isEnding ||
+      baseStory.currentNodeId !== parentNodeId ||
+      !activePath ||
+      parent.choices.some((choice) => choice.source === "finish")
+    ) {
+      return;
+    }
+
+    const runId = ++runIdRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const isCurrent = () =>
+      runIdRef.current === runId &&
+      inMemoryStoryIdRef.current === baseStory.id;
+    const choiceId = crypto.randomUUID();
+    const requestState = {
+      parentNodeId,
+      choiceId,
+      choiceLabel: "Finish this adventure",
+    };
+
+    setStoryStatus("");
+    setNewSceneId(null);
+    setInlineGeneration({ status: "pending", kind: "finish", ...requestState });
+
+    try {
+      const response = await fetch("/api/story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: baseStory.category,
+          operation: "conclusion",
+          answers: baseStory.answers,
+          activePath: activePath.map((scene) => ({
+            text: scene.text,
+            mapLabel: scene.mapLabel,
+            normalizedDecision: scene.incomingDecision,
+            isEnding: scene.isEnding,
+          })),
+        }),
+        signal: controller.signal,
+      });
+      const payload: unknown = await response.json();
+      if (!isCurrent()) return;
+
+      const generated = response.ok
+        ? parseConclusionGenerationResult(payload)
+        : null;
+      if (!generated) {
+        setInlineGeneration({
+          status: "error",
+          kind: "finish",
+          ...requestState,
+          message: generationErrorMessage(
+            payload,
+            "Sparkle lost the story thread. Please try finishing again."
+          ),
+        });
+        return;
+      }
+
+      appendConclusion(baseStory, generated, requestState);
+    } catch (error) {
+      if (
+        !isCurrent() ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
+      setInlineGeneration({
+        status: "error",
+        kind: "finish",
+        ...requestState,
+        message:
+          "Sparkle lost the story thread. Please check your connection and try finishing again.",
+      });
+    } finally {
+      if (isCurrent()) abortRef.current = null;
+    }
+  }
+
+  function appendConclusion(
+    baseStory: BranchingStory,
+    generated: ConclusionGenerationResult,
+    requestState: {
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+    }
+  ) {
+    const childNodeId = crypto.randomUUID();
+    const linked = linkConclusion(baseStory, {
+      parentNodeId: requestState.parentNodeId,
+      choiceId: requestState.choiceId,
+      childNodeId,
+      scene: generated.scene,
+      now: new Date().toISOString(),
+    });
+    if (!linked.ok) {
+      setInlineGeneration({
+        status: "error",
+        kind: "finish",
+        ...requestState,
+        message:
+          "That part of the story changed before Sparkle finished. Please try again.",
+      });
+      return;
+    }
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, linked.story)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    setStory(linked.story);
+    setStorageWarning(storageWarningFor(saveResult));
+    setInlineGeneration({ status: "idle" });
+    setStoryStatus(`Your adventure reached an ending: ${generated.scene.mapLabel}.`);
+    setNewSceneId(childNodeId);
+    setNavigatedSceneId(null);
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (!reducedMotion) setCelebrate(true);
+  }
+
   function chooseSuggestion(choice: StoryChoice) {
     if (!story) return;
     if (choice.childId) {
@@ -779,6 +940,19 @@ export default function StoryGame({
   function submitCustomChoice(label: string) {
     if (!story) return;
     void generateCustomContinuation(story.currentNodeId, label);
+  }
+
+  function finishAdventure() {
+    if (!story) return;
+    const currentNode = story.nodes[story.currentNodeId];
+    const existingFinish = currentNode?.choices.find(
+      (choice) => choice.source === "finish"
+    );
+    if (existingFinish?.childId) {
+      navigateStory(existingFinish.childId);
+      return;
+    }
+    void generateConclusion(story.currentNodeId);
   }
 
   function navigateStory(nodeId: string) {
@@ -824,6 +998,13 @@ export default function StoryGame({
       inlineGeneration.parentNodeId,
       inlineGeneration.choiceId
     );
+  }
+
+  function retryFinish() {
+    if (inlineGeneration.status !== "error" || inlineGeneration.kind !== "finish") {
+      return;
+    }
+    void generateConclusion(inlineGeneration.parentNodeId);
   }
 
   function nextQuestion() {
@@ -985,9 +1166,16 @@ export default function StoryGame({
       inlineGeneration.kind === "custom"
         ? inlineGeneration.message
         : null;
+    const finishError =
+      isCurrentNodeError &&
+      inlineGeneration.status === "error" &&
+      inlineGeneration.kind === "finish"
+        ? inlineGeneration.message
+        : null;
 
     return (
       <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
+        {celebrate && <Confetti />}
         <main className="mx-auto w-full max-w-6xl">
           <p aria-live="polite" className="sr-only">
             {storyStatus}
@@ -1033,7 +1221,11 @@ export default function StoryGame({
                 {path.map((scene, index) => {
                   const illustration = getStoryIllustration(
                     category,
-                    index === 0 ? "opening" : "intermediate",
+                    scene.isEnding
+                      ? "ending"
+                      : index === 0
+                        ? "opening"
+                        : "intermediate",
                     index
                   );
                   const headingId = `scene-heading-${scene.id}`;
@@ -1083,12 +1275,19 @@ export default function StoryGame({
                           />
                         </div>
                         <div className="p-6 sm:p-9">
-                          <h2
-                            id={headingId}
-                            className="mb-4 font-display text-sm font-bold uppercase text-indigo-500"
-                          >
-                            {scene.mapLabel}
-                          </h2>
+                          <div className="mb-4 flex flex-wrap items-center gap-3">
+                            <h2
+                              id={headingId}
+                              className="font-display text-sm font-bold uppercase text-indigo-500"
+                            >
+                              {scene.mapLabel}
+                            </h2>
+                            {scene.isEnding && (
+                              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold uppercase text-emerald-700">
+                                The End
+                              </span>
+                            )}
+                          </div>
                           <StoryText
                             text={scene.text}
                             answers={story.answers}
@@ -1104,16 +1303,31 @@ export default function StoryGame({
                 <PendingScene choiceLabel={inlineGeneration.choiceLabel} />
               )}
 
-              <StoryChoices
-                key={currentNode.id}
-                node={currentNode}
-                pending={pending}
-                error={inlineError}
-                customChoiceError={customChoiceError}
-                onChoose={chooseSuggestion}
-                onRetry={retryContinuation}
-                onSubmitCustomChoice={submitCustomChoice}
-              />
+              {currentNode.isEnding ? (
+                <div className="mt-8 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-6 text-center">
+                  <p className="font-display text-xl font-bold text-emerald-800">
+                    This path has reached its ending!
+                  </p>
+                  <p className="mt-2 text-emerald-700">
+                    Explore Story Paths to revisit an earlier decision and
+                    discover another ending.
+                  </p>
+                </div>
+              ) : (
+                <StoryChoices
+                  key={currentNode.id}
+                  node={currentNode}
+                  pending={pending}
+                  error={inlineError}
+                  customChoiceError={customChoiceError}
+                  finishError={finishError}
+                  onChoose={chooseSuggestion}
+                  onRetry={retryContinuation}
+                  onSubmitCustomChoice={submitCustomChoice}
+                  onFinish={finishAdventure}
+                  onRetryFinish={retryFinish}
+                />
+              )}
             </div>
 
             <StoryPaths story={story} onNavigate={navigateStory} />

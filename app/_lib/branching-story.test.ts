@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   createOpeningStory,
+  linkConclusion,
   linkCustomContinuation,
+  linkSuggestedContinuation,
+  storyHasEnding,
   type BranchingStory,
 } from "./branching-story";
 
@@ -231,5 +234,223 @@ describe("linkCustomContinuation", () => {
     });
 
     expect(linked).toEqual({ ok: false, reason: "parent-not-found" });
+  });
+});
+
+describe("linkConclusion", () => {
+  it("creates a finish choice and links it to a new ending scene with no choices", () => {
+    const story = buildOpeningStory();
+
+    const linked = linkConclusion(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+
+    const parent = linked.story.nodes["scene-1"];
+    const finishChoice = parent.choices.find(
+      (choice) => choice.source === "finish"
+    );
+    expect(finishChoice).toEqual({
+      id: "choice-finish-1",
+      label: "Finish this adventure",
+      source: "finish",
+      childId: "scene-end",
+    });
+
+    const ending = linked.story.nodes["scene-end"];
+    expect(ending).toEqual({
+      id: "scene-end",
+      parentId: "scene-1",
+      text: "Mina and Pip returned home, their moonlit adventure complete.",
+      mapLabel: "A Happy Return",
+      incomingDecision: "Finish the adventure here",
+      isEnding: true,
+      choices: [],
+    });
+    expect(linked.story.currentNodeId).toBe("scene-end");
+  });
+
+  it("preserves suggested choices already on the parent", () => {
+    const story = buildOpeningStory();
+
+    const linked = linkConclusion(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+    const suggested = linked.story.nodes["scene-1"].choices.filter(
+      (choice) => choice.source === "suggested"
+    );
+    expect(suggested).toHaveLength(2);
+  });
+
+  it("rejects finishing a parent that already has a finish choice", () => {
+    const story = buildOpeningStory();
+
+    const firstLinked = linkConclusion(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+    expect(firstLinked.ok).toBe(true);
+    if (!firstLinked.ok) return;
+
+    const storyAtParent: BranchingStory = {
+      ...firstLinked.story,
+      currentNodeId: "scene-1",
+    };
+
+    const secondLinked = linkConclusion(storyAtParent, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-2",
+      childNodeId: "scene-end-2",
+      scene: {
+        text: "Mina and Pip returned home a second time, adventure complete.",
+        mapLabel: "Another Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:11:00.000Z",
+    });
+
+    expect(secondLinked).toEqual({ ok: false, reason: "already-finished" });
+  });
+
+  it("rejects finishing when the parent is already an ending", () => {
+    const story = buildOpeningStory();
+    const linked = linkConclusion(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+
+    const finishFromEnding = linkConclusion(linked.story, {
+      parentNodeId: "scene-end",
+      choiceId: "choice-finish-3",
+      childNodeId: "scene-end-3",
+      scene: {
+        text: "Another ending attempt that should never be linked at all.",
+        mapLabel: "Should Not Happen",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:12:00.000Z",
+    });
+
+    expect(finishFromEnding).toEqual({
+      ok: false,
+      reason: "parent-is-ending",
+    });
+  });
+
+  it("rejects finishing when the parent is not the current node", () => {
+    const story = buildOpeningStory();
+    const linked = linkConclusion(story, {
+      parentNodeId: "missing-node",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+
+    expect(linked).toEqual({ ok: false, reason: "parent-not-found" });
+  });
+});
+
+describe("storyHasEnding", () => {
+  it("returns false for a fresh opening story and true once an ending exists", () => {
+    const story = buildOpeningStory();
+    expect(storyHasEnding(story)).toBe(false);
+
+    const linked = linkConclusion(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+    expect(storyHasEnding(linked.story)).toBe(true);
+  });
+
+  it("recognizes an ending on one branch while a sibling branch remains open", () => {
+    const story = buildOpeningStory();
+
+    const continued = linkSuggestedContinuation(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-1",
+      childNodeId: "scene-2",
+      childChoiceIds: ["choice-3", "choice-4"],
+      scene: {
+        text: "Mina and Pip stepped through the silver gate into the garden.",
+        mapLabel: "Silver Garden",
+        normalizedDecision: "Open the silver gate",
+        suggestions: ["Look for the fountain", "Follow the path"],
+      },
+      now: "2026-07-22T12:05:00.000Z",
+    });
+    expect(continued.ok).toBe(true);
+    if (!continued.ok) return;
+
+    const backAtRoot: BranchingStory = {
+      ...continued.story,
+      currentNodeId: "scene-1",
+    };
+    const finished = linkConclusion(backAtRoot, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip decided their moonlit adventure was complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+    expect(finished.ok).toBe(true);
+    if (!finished.ok) return;
+
+    expect(storyHasEnding(finished.story)).toBe(true);
+    expect(finished.story.nodes["scene-2"].isEnding).toBe(false);
   });
 });

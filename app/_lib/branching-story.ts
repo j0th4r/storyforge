@@ -556,3 +556,113 @@ export function linkCustomContinuation(
     },
   };
 }
+
+export const FINISH_CHOICE_LABEL = "Finish this adventure";
+
+type ConclusionSceneInput = {
+  text: string;
+  mapLabel: string;
+  normalizedDecision: string;
+};
+
+type LinkConclusionInput = {
+  parentNodeId: string;
+  choiceId: string;
+  childNodeId: string;
+  scene: ConclusionSceneInput;
+  now: string;
+};
+
+export type LinkConclusionResult =
+  | { ok: true; story: BranchingStory }
+  | {
+      ok: false;
+      reason:
+        | "parent-not-found"
+        | "parent-not-current"
+        | "parent-is-ending"
+        | "already-finished"
+        | "identifier-conflict"
+        | "invalid-scene";
+    };
+
+/**
+ * Creates a new "finish" choice on the parent node and links it to a fresh
+ * concluding child scene. A parent may only be finished once: once a finish
+ * choice exists, reopening that ending should use `navigateToNode` instead of
+ * calling this function again.
+ */
+export function linkConclusion(
+  story: BranchingStory,
+  { parentNodeId, choiceId, childNodeId, scene, now }: LinkConclusionInput
+): LinkConclusionResult {
+  const parent = story.nodes[parentNodeId];
+  if (!parent) return { ok: false, reason: "parent-not-found" };
+  if (story.currentNodeId !== parentNodeId) {
+    return { ok: false, reason: "parent-not-current" };
+  }
+  if (parent.isEnding) return { ok: false, reason: "parent-is-ending" };
+  if (parent.choices.some((choice) => choice.source === "finish")) {
+    return { ok: false, reason: "already-finished" };
+  }
+
+  const existingIds = new Set<string>(Object.keys(story.nodes));
+  for (const node of Object.values(story.nodes)) {
+    for (const choice of node.choices) existingIds.add(choice.id);
+  }
+  const newIds = [choiceId, childNodeId];
+  if (
+    new Set(newIds).size !== newIds.length ||
+    newIds.some((id) => !isNonEmptyString(id) || existingIds.has(id))
+  ) {
+    return { ok: false, reason: "identifier-conflict" };
+  }
+
+  if (
+    !isNonEmptyString(scene.text) ||
+    !isNonEmptyString(scene.mapLabel) ||
+    !isNonEmptyString(scene.normalizedDecision) ||
+    !isIsoDate(now)
+  ) {
+    return { ok: false, reason: "invalid-scene" };
+  }
+
+  const child: SceneNode = {
+    id: childNodeId,
+    parentId: parentNodeId,
+    text: scene.text,
+    mapLabel: scene.mapLabel,
+    incomingDecision: scene.normalizedDecision,
+    isEnding: true,
+    choices: [],
+  };
+  const newChoice: StoryChoice = {
+    id: choiceId,
+    label: FINISH_CHOICE_LABEL,
+    source: "finish",
+    childId: childNodeId,
+  };
+  const linkedParent: SceneNode = {
+    ...parent,
+    choices: [...parent.choices, newChoice],
+  };
+
+  return {
+    ok: true,
+    story: {
+      ...story,
+      currentNodeId: childNodeId,
+      nodes: {
+        ...story.nodes,
+        [parentNodeId]: linkedParent,
+        [childNodeId]: child,
+      },
+      updatedAt: now,
+    },
+  };
+}
+
+/** Returns true when the story contains at least one ending node. */
+export function storyHasEnding(story: BranchingStory): boolean {
+  return Object.values(story.nodes).some((node) => node.isEnding);
+}
