@@ -88,8 +88,19 @@ export async function POST(request: Request) {
   const result = await generateStoryScene(parsed);
   if (!result.ok) {
     const failure = failureResponses[result.reason];
+    const isCustomChoiceSafetyRejection =
+      result.reason === "safety" &&
+      parsed.operation === "continuation" &&
+      parsed.selectedChoice.source === "custom";
     return Response.json(
-      { error: { code: failure.code, message: failure.message } },
+      {
+        error: {
+          code: failure.code,
+          message: isCustomChoiceSafetyRejection
+            ? "That idea can't be part of the story. Please try a kinder idea."
+            : failure.message,
+        },
+      },
       { status: failure.status }
     );
   }

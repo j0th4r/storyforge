@@ -63,6 +63,11 @@ const openingSchema: Schema = {
 const continuationSchema: Schema = {
   type: Type.OBJECT,
   properties: {
+    unsafe: {
+      type: Type.BOOLEAN,
+      description:
+        "True only if the creator's decision cannot be safely continued and every other field should be ignored. False otherwise.",
+    },
     text: {
       type: Type.STRING,
       description: "One continuation scene, between 90 and 140 words",
@@ -84,8 +89,9 @@ const continuationSchema: Schema = {
       maxItems: "2",
     },
   },
-  required: ["text", "mapLabel", "normalizedDecision", "suggestions"],
+  required: ["unsafe"],
   propertyOrdering: [
+    "unsafe",
     "text",
     "mapLabel",
     "normalizedDecision",
@@ -180,6 +186,18 @@ Decision leading here: ${
     )
     .join("\n\n");
   const age = Number(request.answers.age);
+  const isCustomChoice = request.selectedChoice.source === "custom";
+
+  const decisionInstructions = isCustomChoice
+    ? `The creator typed their own idea for what happens next, instead of picking one of Sparkle's suggestions:
+${JSON.stringify(request.selectedChoice.label)}
+
+This idea comes directly from a child and has not been checked yet. Before continuing:
+- If the idea is a safe, reasonable, story-appropriate action a storybook hero could take, set "unsafe" to false and continue the adventure with it.
+- If the idea is unsafe, unkind, violent, scary beyond mild storybook suspense, sexual, hateful, or otherwise unsuitable for children, or is nonsensical/unrelated to the story, set "unsafe" to true and leave every other field empty.
+- Never soften, sanitize, or partially honor an unsafe idea by writing around it. Reject it outright by setting "unsafe" to true instead.`
+    : `The creator selected this suggested decision, which is already known to be safe, so set "unsafe" to false:
+${JSON.stringify(request.selectedChoice.label)}`;
 
   return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Continue the active path of a story set in a magical kingdom.
 
@@ -189,8 +207,7 @@ ${answerLines}
 The active story path:
 ${pathLines}
 
-The creator selected this suggested decision:
-${JSON.stringify(request.selectedChoice.label)}
+${decisionInstructions}
 
 Continuation requirements:
 - Write exactly one new scene of 90 to 140 words.
@@ -300,12 +317,22 @@ export async function generateStoryScene(
     return { ok: false, reason: "safety" };
   }
 
+  let parsedJson: unknown;
   try {
-    const result = parseProviderResult(JSON.parse(text), request.operation);
-    return result
-      ? { ok: true, result }
-      : { ok: false, reason: "malformed" };
+    parsedJson = JSON.parse(text);
   } catch {
     return { ok: false, reason: "malformed" };
   }
+
+  if (
+    request.operation === "continuation" &&
+    typeof parsedJson === "object" &&
+    parsedJson !== null &&
+    (parsedJson as { unsafe?: unknown }).unsafe === true
+  ) {
+    return { ok: false, reason: "safety" };
+  }
+
+  const result = parseProviderResult(parsedJson, request.operation);
+  return result ? { ok: true, result } : { ok: false, reason: "malformed" };
 }

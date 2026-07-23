@@ -444,3 +444,115 @@ export function linkSuggestedContinuation(
     },
   };
 }
+
+type LinkCustomContinuationInput = {
+  parentNodeId: string;
+  choiceId: string;
+  childNodeId: string;
+  childChoiceIds: readonly [string, string];
+  scene: ContinuationSceneInput;
+  now: string;
+};
+
+export type LinkCustomContinuationResult =
+  | { ok: true; story: BranchingStory }
+  | {
+      ok: false;
+      reason:
+        | "parent-not-found"
+        | "parent-not-current"
+        | "parent-is-ending"
+        | "identifier-conflict"
+        | "invalid-scene";
+    };
+
+/**
+ * Creates a brand-new custom choice on the parent node and links it to a
+ * freshly generated child scene in one step. Unlike a suggested choice, a
+ * custom choice does not pre-exist on the parent, so this function both
+ * creates and links it. The choice's stored label is always the server's
+ * normalized decision, never the raw text the creator typed.
+ */
+export function linkCustomContinuation(
+  story: BranchingStory,
+  {
+    parentNodeId,
+    choiceId,
+    childNodeId,
+    childChoiceIds,
+    scene,
+    now,
+  }: LinkCustomContinuationInput
+): LinkCustomContinuationResult {
+  const parent = story.nodes[parentNodeId];
+  if (!parent) return { ok: false, reason: "parent-not-found" };
+  if (story.currentNodeId !== parentNodeId) {
+    return { ok: false, reason: "parent-not-current" };
+  }
+  if (parent.isEnding) return { ok: false, reason: "parent-is-ending" };
+
+  const existingIds = new Set<string>(Object.keys(story.nodes));
+  for (const node of Object.values(story.nodes)) {
+    for (const choice of node.choices) existingIds.add(choice.id);
+  }
+  const newIds = [choiceId, childNodeId, ...childChoiceIds];
+  if (
+    new Set(newIds).size !== newIds.length ||
+    newIds.some((id) => !isNonEmptyString(id) || existingIds.has(id))
+  ) {
+    return { ok: false, reason: "identifier-conflict" };
+  }
+
+  const [firstSuggestion, secondSuggestion] = scene.suggestions;
+  if (
+    !isNonEmptyString(scene.text) ||
+    !isNonEmptyString(scene.mapLabel) ||
+    !isNonEmptyString(scene.normalizedDecision) ||
+    !isNonEmptyString(firstSuggestion) ||
+    !isNonEmptyString(secondSuggestion) ||
+    firstSuggestion.localeCompare(secondSuggestion, undefined, {
+      sensitivity: "base",
+    }) === 0 ||
+    !isIsoDate(now)
+  ) {
+    return { ok: false, reason: "invalid-scene" };
+  }
+
+  const child: SceneNode = {
+    id: childNodeId,
+    parentId: parentNodeId,
+    text: scene.text,
+    mapLabel: scene.mapLabel,
+    incomingDecision: scene.normalizedDecision,
+    isEnding: false,
+    choices: scene.suggestions.map((label, index) => ({
+      id: childChoiceIds[index],
+      label,
+      source: "suggested" as const,
+    })),
+  };
+  const newChoice: StoryChoice = {
+    id: choiceId,
+    label: scene.normalizedDecision,
+    source: "custom",
+    childId: childNodeId,
+  };
+  const linkedParent: SceneNode = {
+    ...parent,
+    choices: [...parent.choices, newChoice],
+  };
+
+  return {
+    ok: true,
+    story: {
+      ...story,
+      currentNodeId: childNodeId,
+      nodes: {
+        ...story.nodes,
+        [parentNodeId]: linkedParent,
+        [childNodeId]: child,
+      },
+      updatedAt: now,
+    },
+  };
+}

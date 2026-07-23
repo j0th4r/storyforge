@@ -1,23 +1,59 @@
 "use client";
 
+import { useId, useRef, useState } from "react";
 import type { SceneNode, StoryChoice } from "../_lib/branching-story";
+
+export const CUSTOM_CHOICE_MAX_LENGTH = 160;
 
 export default function StoryChoices({
   node,
   pending,
   error,
+  customChoiceError,
   onChoose,
   onRetry,
+  onSubmitCustomChoice,
 }: {
   node: SceneNode;
   pending: boolean;
   error: string | null;
+  customChoiceError: string | null;
   onChoose: (choice: StoryChoice) => void;
   onRetry: () => void;
+  onSubmitCustomChoice: (label: string) => void;
 }) {
-  const suggestions = node.choices.filter(
-    (choice) => choice.source === "suggested"
+  const [isCustomOpen, setIsCustomOpen] = useState(false);
+  const [customValue, setCustomValue] = useState("");
+  const customInputRef = useRef<HTMLTextAreaElement>(null);
+  const customToggleRef = useRef<HTMLButtonElement>(null);
+  const customInputId = useId();
+  const customHintId = useId();
+
+  const choices = node.choices.filter(
+    (choice) => choice.source === "suggested" || choice.source === "custom"
   );
+  const trimmedCustomValue = customValue.trim();
+  const remainingCharacters = CUSTOM_CHOICE_MAX_LENGTH - customValue.length;
+  const canSubmitCustom =
+    !pending &&
+    trimmedCustomValue.length > 0 &&
+    customValue.length <= CUSTOM_CHOICE_MAX_LENGTH;
+
+  function openCustomChoice() {
+    setIsCustomOpen(true);
+  }
+
+  function closeCustomChoice() {
+    setIsCustomOpen(false);
+    setCustomValue("");
+    customToggleRef.current?.focus();
+  }
+
+  function submitCustomChoice(event: React.FormEvent) {
+    event.preventDefault();
+    if (!canSubmitCustom) return;
+    onSubmitCustomChoice(trimmedCustomValue);
+  }
 
   return (
     <section
@@ -47,7 +83,7 @@ export default function StoryChoices({
         What happens next?
       </h2>
       <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-        {suggestions.map((choice) => (
+        {choices.map((choice) => (
           <li key={choice.id} className="min-w-0">
             <button
               type="button"
@@ -65,6 +101,80 @@ export default function StoryChoices({
           </li>
         ))}
       </ul>
+
+      <div className="mt-5">
+        {!isCustomOpen ? (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              ref={customToggleRef}
+              onClick={openCustomChoice}
+              disabled={pending}
+              className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            >
+              Make my own choice
+            </button>
+          </div>
+        ) : (
+          <form
+            onSubmit={submitCustomChoice}
+            className="rounded-lg border-2 border-indigo-200 bg-white p-5"
+          >
+            {customChoiceError && (
+              <p
+                role="alert"
+                className="mb-3 font-semibold text-rose-700"
+              >
+                {customChoiceError}
+              </p>
+            )}
+            <label
+              htmlFor={customInputId}
+              className="block font-bold text-indigo-950"
+            >
+              What should happen next?
+            </label>
+            <textarea
+              id={customInputId}
+              ref={customInputRef}
+              autoFocus
+              rows={2}
+              value={customValue}
+              maxLength={CUSTOM_CHOICE_MAX_LENGTH}
+              disabled={pending}
+              aria-describedby={customHintId}
+              onChange={(event) => setCustomValue(event.target.value)}
+              placeholder="e.g., Sneak past the sleepy dragon"
+              className="mt-2 w-full resize-none rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-base text-indigo-950 outline-none transition focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] disabled:opacity-60"
+            />
+            <p
+              id={customHintId}
+              className={`mt-2 text-sm font-semibold ${
+                remainingCharacters < 0 ? "text-rose-600" : "text-slate-500"
+              }`}
+            >
+              {remainingCharacters} characters left
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              <button
+                type="submit"
+                disabled={!canSubmitCustom}
+                className="rounded-full bg-amber-400 px-6 py-3 font-bold text-indigo-950 shadow-sm transition enabled:hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+              >
+                Use this idea
+              </button>
+              <button
+                type="button"
+                onClick={closeCustomChoice}
+                disabled={pending}
+                className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
 
       <div className="mt-4 flex justify-center">
         <button

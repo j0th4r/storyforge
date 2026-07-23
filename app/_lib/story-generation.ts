@@ -1,5 +1,6 @@
 export const SCENE_MIN_WORDS = 90;
 export const SCENE_MAX_WORDS = 140;
+export const CUSTOM_CHOICE_MAX_LENGTH = 160;
 
 export type StoryGenerationOperation =
   | "opening"
@@ -14,10 +15,15 @@ export type StoryPathScene = {
   isEnding: false;
 };
 
-export type SelectedStoryChoice = {
-  label: string;
-  source: "suggested";
-};
+export type SelectedStoryChoice =
+  | {
+      label: string;
+      source: "suggested";
+    }
+  | {
+      label: string;
+      source: "custom";
+    };
 
 export type OpeningGenerationRequest = {
   category: string;
@@ -178,15 +184,21 @@ export function parseStoryGenerationRequest(
 
   const activePath = parseStoryPath(value.activePath);
   if (!activePath || !isRecord(value.selectedChoice)) return null;
-  const label = normalizeBoundedString(value.selectedChoice.label, 3, 120);
-  if (!label || value.selectedChoice.source !== "suggested") return null;
+  const source = value.selectedChoice.source;
+  if (source !== "suggested" && source !== "custom") return null;
+
+  const label =
+    source === "suggested"
+      ? normalizeBoundedString(value.selectedChoice.label, 3, 120)
+      : normalizeBoundedString(value.selectedChoice.label, 1, CUSTOM_CHOICE_MAX_LENGTH);
+  if (!label) return null;
 
   return {
     category,
     operation: "continuation",
     answers,
     activePath,
-    selectedChoice: { label, source: "suggested" },
+    selectedChoice: { label, source },
   };
 }
 

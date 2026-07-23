@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  parseContinuationGenerationResult,
   parseOpeningGenerationResult,
   parseStoryGenerationRequest,
 } from "./story-generation";
@@ -105,6 +106,149 @@ describe("parseStoryGenerationRequest", () => {
         },
         ["name", "age"]
       )
+    ).toBeNull();
+  });
+
+  const validPathScene = {
+    text: "Mina and Pip discovered a moonlit gate beside the castle.",
+    mapLabel: "Moonlit Gate",
+    normalizedDecision: null,
+    isEnding: false,
+  };
+
+  it("accepts a continuation request with a custom choice within the length limit", () => {
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "continuation",
+          answers: { name: "Mina", age: "8" },
+          activePath: [validPathScene],
+          selectedChoice: {
+            label: "Sneak past the sleepy dragon",
+            source: "custom",
+          },
+        },
+        ["name", "age"]
+      )
+    ).toEqual({
+      category: "magical-kingdom",
+      operation: "continuation",
+      answers: { name: "Mina", age: "8" },
+      activePath: [validPathScene],
+      selectedChoice: {
+        label: "Sneak past the sleepy dragon",
+        source: "custom",
+      },
+    });
+  });
+
+  it("trims custom choice whitespace and rejects empty or overlong custom input", () => {
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "continuation",
+          answers: { name: "Mina", age: "8" },
+          activePath: [validPathScene],
+          selectedChoice: { label: "  Sneak past the dragon  ", source: "custom" },
+        },
+        ["name", "age"]
+      )
+    ).toEqual(
+      expect.objectContaining({
+        selectedChoice: { label: "Sneak past the dragon", source: "custom" },
+      })
+    );
+
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "continuation",
+          answers: { name: "Mina", age: "8" },
+          activePath: [validPathScene],
+          selectedChoice: { label: "   ", source: "custom" },
+        },
+        ["name", "age"]
+      )
+    ).toBeNull();
+
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "continuation",
+          answers: { name: "Mina", age: "8" },
+          activePath: [validPathScene],
+          selectedChoice: {
+            label: "a".repeat(161),
+            source: "custom",
+          },
+        },
+        ["name", "age"]
+      )
+    ).toBeNull();
+  });
+
+  it("rejects a selected choice with an unknown source", () => {
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "continuation",
+          answers: { name: "Mina", age: "8" },
+          activePath: [validPathScene],
+          selectedChoice: { label: "Sneak past the dragon", source: "finish" },
+        },
+        ["name", "age"]
+      )
+    ).toBeNull();
+  });
+});
+
+describe("parseContinuationGenerationResult", () => {
+  const continuationText = Array.from(
+    { length: 100 },
+    (_, index) => `word${index + 1}`
+  ).join(" ");
+
+  it("accepts a valid continuation scene with a normalized decision", () => {
+    expect(
+      parseContinuationGenerationResult({
+        operation: "continuation",
+        scene: {
+          text: continuationText,
+          mapLabel: "Rosebush Path",
+          normalizedDecision: "Tiptoe to the humming rosebush",
+          isEnding: false,
+          suggestions: ["Smell the roses", "Listen closer"],
+        },
+      })
+    ).toEqual({
+      operation: "continuation",
+      scene: {
+        text: continuationText,
+        mapLabel: "Rosebush Path",
+        normalizedDecision: "Tiptoe to the humming rosebush",
+        isEnding: false,
+        suggestions: ["Smell the roses", "Listen closer"],
+      },
+    });
+  });
+
+  it("rejects a continuation scene missing a normalized decision", () => {
+    expect(
+      parseContinuationGenerationResult({
+        operation: "continuation",
+        scene: {
+          text: continuationText,
+          mapLabel: "Rosebush Path",
+          normalizedDecision: null,
+          isEnding: false,
+          suggestions: ["Smell the roses", "Listen closer"],
+        },
+      })
     ).toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   createOpeningStory,
   getActivePath,
+  linkCustomContinuation,
   linkSuggestedContinuation,
   navigateToNode,
   type BranchingStory,
@@ -42,12 +43,30 @@ type InlineGenerationState =
   | { status: "idle" }
   | {
       status: "pending";
+      kind: "suggested";
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+    }
+  | {
+      status: "pending";
+      kind: "custom";
       parentNodeId: string;
       choiceId: string;
       choiceLabel: string;
     }
   | {
       status: "error";
+      kind: "suggested";
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+      message: string;
+    }
+  | {
+      status: "error";
+      kind: "custom";
+      isSafetyRejection: boolean;
       parentNodeId: string;
       choiceId: string;
       choiceLabel: string;
@@ -133,6 +152,18 @@ function generationErrorMessage(payload: unknown, fallback: string): string {
     return payload.error.message;
   }
   return fallback;
+}
+
+function isSafetyRejectionPayload(payload: unknown): boolean {
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    "error" in payload &&
+    typeof payload.error === "object" &&
+    payload.error !== null &&
+    "code" in payload.error &&
+    payload.error.code === "safety-rejection"
+  );
 }
 
 function PendingScene({ choiceLabel }: { choiceLabel: string }) {
@@ -487,7 +518,7 @@ export default function StoryGame({
 
     setStoryStatus("");
     setNewSceneId(null);
-    setInlineGeneration({ status: "pending", ...requestState });
+    setInlineGeneration({ status: "pending", kind: "suggested", ...requestState });
 
     try {
       const response = await fetch("/api/story", {
@@ -519,6 +550,7 @@ export default function StoryGame({
       if (!generated) {
         setInlineGeneration({
           status: "error",
+          kind: "suggested",
           ...requestState,
           message: generationErrorMessage(
             payload,
@@ -528,7 +560,7 @@ export default function StoryGame({
         return;
       }
 
-      appendContinuation(baseStory, generated, requestState);
+      appendSuggestedContinuation(baseStory, generated, requestState);
     } catch (error) {
       if (
         !isCurrent() ||
@@ -538,6 +570,7 @@ export default function StoryGame({
       }
       setInlineGeneration({
         status: "error",
+        kind: "suggested",
         ...requestState,
         message:
           "Sparkle lost the story thread. Please check your connection and try that choice again.",
@@ -547,7 +580,7 @@ export default function StoryGame({
     }
   }
 
-  function appendContinuation(
+  function appendSuggestedContinuation(
     baseStory: BranchingStory,
     generated: ContinuationGenerationResult,
     requestState: {
@@ -568,6 +601,152 @@ export default function StoryGame({
     if (!linked.ok) {
       setInlineGeneration({
         status: "error",
+        kind: "suggested",
+        ...requestState,
+        message:
+          "That part of the story changed before Sparkle finished. Please choose again.",
+      });
+      return;
+    }
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, linked.story)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    setStory(linked.story);
+    setStorageWarning(storageWarningFor(saveResult));
+    setInlineGeneration({ status: "idle" });
+    setStoryStatus(`New scene added: ${generated.scene.mapLabel}.`);
+    setNewSceneId(childNodeId);
+    setNavigatedSceneId(null);
+  }
+
+  async function generateCustomContinuation(
+    parentNodeId: string,
+    rawLabel: string
+  ) {
+    if (!story || inlineGeneration.status === "pending") return;
+
+    const baseStory = story;
+    const parent = baseStory.nodes[parentNodeId];
+    const activePath = getActivePath(baseStory, parentNodeId);
+    const label = rawLabel.trim();
+    if (
+      !parent ||
+      parent.isEnding ||
+      baseStory.currentNodeId !== parentNodeId ||
+      !activePath ||
+      label.length === 0 ||
+      label.length > 160
+    ) {
+      return;
+    }
+
+    const runId = ++runIdRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const isCurrent = () =>
+      runIdRef.current === runId &&
+      inMemoryStoryIdRef.current === baseStory.id;
+    const choiceId = crypto.randomUUID();
+    const requestState = {
+      parentNodeId,
+      choiceId,
+      choiceLabel: label,
+    };
+
+    setStoryStatus("");
+    setNewSceneId(null);
+    setInlineGeneration({ status: "pending", kind: "custom", ...requestState });
+
+    try {
+      const response = await fetch("/api/story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: baseStory.category,
+          operation: "continuation",
+          answers: baseStory.answers,
+          activePath: activePath.map((scene) => ({
+            text: scene.text,
+            mapLabel: scene.mapLabel,
+            normalizedDecision: scene.incomingDecision,
+            isEnding: scene.isEnding,
+          })),
+          selectedChoice: {
+            label,
+            source: "custom",
+          },
+        }),
+        signal: controller.signal,
+      });
+      const payload: unknown = await response.json();
+      if (!isCurrent()) return;
+
+      const generated = response.ok
+        ? parseContinuationGenerationResult(payload)
+        : null;
+      if (!generated) {
+        const isSafetyRejection = !response.ok && isSafetyRejectionPayload(payload);
+        setInlineGeneration({
+          status: "error",
+          kind: "custom",
+          isSafetyRejection,
+          ...requestState,
+          message: generationErrorMessage(
+            payload,
+            "Sparkle lost the story thread. Please try that idea again."
+          ),
+        });
+        return;
+      }
+
+      appendCustomContinuation(baseStory, generated, requestState);
+    } catch (error) {
+      if (
+        !isCurrent() ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
+      setInlineGeneration({
+        status: "error",
+        kind: "custom",
+        isSafetyRejection: false,
+        ...requestState,
+        message:
+          "Sparkle lost the story thread. Please check your connection and try that idea again.",
+      });
+    } finally {
+      if (isCurrent()) abortRef.current = null;
+    }
+  }
+
+  function appendCustomContinuation(
+    baseStory: BranchingStory,
+    generated: ContinuationGenerationResult,
+    requestState: {
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+    }
+  ) {
+    const childNodeId = crypto.randomUUID();
+    const linked = linkCustomContinuation(baseStory, {
+      parentNodeId: requestState.parentNodeId,
+      choiceId: requestState.choiceId,
+      childNodeId,
+      childChoiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      scene: generated.scene,
+      now: new Date().toISOString(),
+    });
+    if (!linked.ok) {
+      setInlineGeneration({
+        status: "error",
+        kind: "custom",
+        isSafetyRejection: false,
         ...requestState,
         message:
           "That part of the story changed before Sparkle finished. Please choose again.",
@@ -595,6 +774,11 @@ export default function StoryGame({
       return;
     }
     void generateContinuation(story.currentNodeId, choice.id);
+  }
+
+  function submitCustomChoice(label: string) {
+    if (!story) return;
+    void generateCustomContinuation(story.currentNodeId, label);
   }
 
   function navigateStory(nodeId: string) {
@@ -629,6 +813,13 @@ export default function StoryGame({
 
   function retryContinuation() {
     if (inlineGeneration.status !== "error") return;
+    if (inlineGeneration.kind === "custom") {
+      void generateCustomContinuation(
+        inlineGeneration.parentNodeId,
+        inlineGeneration.choiceLabel
+      );
+      return;
+    }
     void generateContinuation(
       inlineGeneration.parentNodeId,
       inlineGeneration.choiceId
@@ -779,9 +970,19 @@ export default function StoryGame({
     const pending =
       inlineGeneration.status === "pending" &&
       inlineGeneration.parentNodeId === currentNode.id;
-    const inlineError =
+    const isCurrentNodeError =
       inlineGeneration.status === "error" &&
-      inlineGeneration.parentNodeId === currentNode.id
+      inlineGeneration.parentNodeId === currentNode.id;
+    const inlineError =
+      isCurrentNodeError &&
+      inlineGeneration.status === "error" &&
+      inlineGeneration.kind === "suggested"
+        ? inlineGeneration.message
+        : null;
+    const customChoiceError =
+      isCurrentNodeError &&
+      inlineGeneration.status === "error" &&
+      inlineGeneration.kind === "custom"
         ? inlineGeneration.message
         : null;
 
@@ -904,11 +1105,14 @@ export default function StoryGame({
               )}
 
               <StoryChoices
+                key={currentNode.id}
                 node={currentNode}
                 pending={pending}
                 error={inlineError}
+                customChoiceError={customChoiceError}
                 onChoose={chooseSuggestion}
                 onRetry={retryContinuation}
+                onSubmitCustomChoice={submitCustomChoice}
               />
             </div>
 
