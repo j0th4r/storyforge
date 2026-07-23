@@ -14,6 +14,9 @@ export default function StoryChoices({
   canRewrite,
   rewritePending,
   rewriteError,
+  canGenerateContinuation,
+  canGenerateEnding,
+  limitMessage,
   onChoose,
   onRetry,
   onSubmitCustomChoice,
@@ -30,6 +33,12 @@ export default function StoryChoices({
   canRewrite: boolean;
   rewritePending: boolean;
   rewriteError: string | null;
+  /** Whether a suggested or custom choice may still generate a new scene. */
+  canGenerateContinuation: boolean;
+  /** Whether "Finish this adventure" may still generate an ending. */
+  canGenerateEnding: boolean;
+  /** Message explaining why generation is limited, shown above the choices. */
+  limitMessage: string | null;
   onChoose: (choice: StoryChoice) => void;
   onRetry: () => void;
   onSubmitCustomChoice: (label: string) => void;
@@ -53,6 +62,7 @@ export default function StoryChoices({
   const busy = pending || rewritePending;
   const canSubmitCustom =
     !busy &&
+    canGenerateContinuation &&
     trimmedCustomValue.length > 0 &&
     customValue.length <= CUSTOM_CHOICE_MAX_LENGTH;
 
@@ -78,6 +88,15 @@ export default function StoryChoices({
       aria-busy={busy}
       className="mt-8"
     >
+      {limitMessage && (
+        <p
+          role="status"
+          className="mb-5 rounded-lg border-2 border-amber-200 bg-amber-50 px-4 py-3 text-center font-semibold text-amber-900"
+        >
+          {limitMessage}
+        </p>
+      )}
+
       {error && (
         <div className="mb-5 rounded-lg border-2 border-rose-200 bg-rose-50 p-5 text-center">
           <p role="alert" className="font-semibold text-rose-900">
@@ -100,23 +119,29 @@ export default function StoryChoices({
         What happens next?
       </h2>
       <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-        {choices.map((choice) => (
-          <li key={choice.id} className="min-w-0">
-            <button
-              type="button"
-              onClick={() => onChoose(choice)}
-              disabled={busy}
-              className="h-full w-full rounded-lg border-2 border-indigo-200 bg-white px-5 py-4 text-center text-lg font-bold text-indigo-900 shadow-sm transition enabled:hover:-translate-y-0.5 enabled:hover:border-indigo-400 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
-              <span className="[overflow-wrap:anywhere]">{choice.label}</span>
-              {choice.childId && (
-                <span className="mt-1 block text-sm font-semibold text-indigo-500">
-                  Open this path again
+        {choices.map((choice) => {
+          const isDisabled =
+            busy || (!choice.childId && !canGenerateContinuation);
+          return (
+            <li key={choice.id} className="min-w-0">
+              <button
+                type="button"
+                onClick={() => onChoose(choice)}
+                disabled={isDisabled}
+                className="h-full w-full rounded-lg border-2 border-indigo-200 bg-white px-5 py-4 text-center text-lg font-bold text-indigo-900 shadow-sm transition enabled:hover:-translate-y-0.5 enabled:hover:border-indigo-400 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+              >
+                <span className="[overflow-wrap:anywhere]">
+                  {choice.label}
                 </span>
-              )}
-            </button>
-          </li>
-        ))}
+                {choice.childId && (
+                  <span className="mt-1 block text-sm font-semibold text-indigo-500">
+                    Open this path again
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
 
       <div className="mt-5">
@@ -126,8 +151,9 @@ export default function StoryChoices({
               type="button"
               ref={customToggleRef}
               onClick={openCustomChoice}
-              disabled={busy}
-              className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+              disabled={busy || !canGenerateContinuation}
+              aria-disabled={!canGenerateContinuation}
+              className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
               Make my own choice
             </button>
@@ -212,8 +238,13 @@ export default function StoryChoices({
         <button
           type="button"
           onClick={onFinish}
-          disabled={busy}
-          className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+          disabled={busy || !canGenerateEnding}
+          aria-disabled={!canGenerateEnding}
+          className={`rounded-full border-2 px-6 py-3 font-bold transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
+            !canGenerateContinuation && canGenerateEnding
+              ? "border-amber-400 bg-amber-400 text-indigo-950 shadow-sm enabled:hover:bg-amber-300"
+              : "border-indigo-200 text-indigo-700 enabled:hover:border-indigo-400 enabled:hover:bg-white"
+          }`}
         >
           Finish this adventure
         </button>
@@ -221,9 +252,10 @@ export default function StoryChoices({
           <button
             type="button"
             onClick={onRewrite}
-            disabled={busy}
+            disabled={busy || !canGenerateContinuation}
+            aria-disabled={!canGenerateContinuation}
             aria-busy={rewritePending}
-            className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
           >
             {rewritePending ? "Rewriting this scene..." : "Rewrite this scene"}
           </button>

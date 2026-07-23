@@ -273,6 +273,66 @@ export function createOpeningStory({
   };
 }
 
+/** A path may contain at most this many scenes, including its ending. */
+export const PATH_SCENE_LIMIT = 12;
+
+/** A story tree may contain at most this many generated scene nodes. */
+export const TREE_NODE_LIMIT = 30;
+
+export type GenerationLimitStatus = {
+  /** Number of scenes from the root through the given node, inclusive. */
+  pathLength: number;
+  /** Total number of generated scene nodes in the whole story. */
+  nodeCount: number;
+  /** Whether a new suggested or custom continuation may be generated. */
+  canContinue: boolean;
+  /** Whether the given leaf scene may be rewritten. */
+  canRewrite: boolean;
+  /** Whether the active path may still be finished with a conclusion. */
+  canFinish: boolean;
+  /** True once the path has reached the 12-scene limit. */
+  pathLimitReached: boolean;
+  /** True once the tree has reached the 30-node limit. */
+  treeLimitReached: boolean;
+};
+
+/**
+ * Reports the current path and tree capacity for a given node so callers can
+ * decide which generation operations remain available. Returns null when the
+ * node cannot be resolved to a valid active path.
+ */
+export function getGenerationLimitStatus(
+  story: BranchingStory,
+  nodeId: string
+): GenerationLimitStatus | null {
+  const path = getActivePath(story, nodeId);
+  if (!path) return null;
+
+  const pathLength = path.length;
+  const nodeCount = Object.keys(story.nodes).length;
+  const pathLimitReached = pathLength >= PATH_SCENE_LIMIT;
+  const treeLimitReached = nodeCount >= TREE_NODE_LIMIT;
+
+  // At depth 11 (path length 11) or node count 29, remaining generation
+  // capacity is reserved for finishing the active path: only a conclusion
+  // may fill the last available slot. Rewriting a leaf in place does not
+  // consume additional path or tree capacity, so it remains available
+  // through the same threshold as finishing.
+  const canGenerateMoreThanEnding =
+    pathLength < PATH_SCENE_LIMIT - 1 && nodeCount < TREE_NODE_LIMIT - 1;
+  const canGenerateAnEnding = !pathLimitReached && !treeLimitReached;
+
+  return {
+    pathLength,
+    nodeCount,
+    canContinue: canGenerateMoreThanEnding,
+    canRewrite: canGenerateAnEnding,
+    canFinish: canGenerateAnEnding,
+    pathLimitReached,
+    treeLimitReached,
+  };
+}
+
 export function getActivePath(
   story: BranchingStory,
   nodeId = story.currentNodeId
@@ -351,7 +411,9 @@ export type LinkSuggestedContinuationResult =
         | "choice-not-suggested"
         | "choice-already-linked"
         | "identifier-conflict"
-        | "invalid-scene";
+        | "invalid-scene"
+        | "path-limit-reached"
+        | "tree-limit-reached";
     };
 
 export function linkSuggestedContinuation(
@@ -381,6 +443,18 @@ export function linkSuggestedContinuation(
   }
   if (selectedChoice.childId) {
     return { ok: false, reason: "choice-already-linked" };
+  }
+
+  const limitStatus = getGenerationLimitStatus(story, parentNodeId);
+  if (!limitStatus) return { ok: false, reason: "parent-not-found" };
+  if (!limitStatus.canContinue) {
+    return {
+      ok: false,
+      reason:
+        limitStatus.pathLength >= PATH_SCENE_LIMIT - 1
+          ? "path-limit-reached"
+          : "tree-limit-reached",
+    };
   }
 
   const existingIds = new Set<string>(Object.keys(story.nodes));
@@ -463,7 +537,9 @@ export type LinkCustomContinuationResult =
         | "parent-not-current"
         | "parent-is-ending"
         | "identifier-conflict"
-        | "invalid-scene";
+        | "invalid-scene"
+        | "path-limit-reached"
+        | "tree-limit-reached";
     };
 
 /**
@@ -490,6 +566,18 @@ export function linkCustomContinuation(
     return { ok: false, reason: "parent-not-current" };
   }
   if (parent.isEnding) return { ok: false, reason: "parent-is-ending" };
+
+  const limitStatus = getGenerationLimitStatus(story, parentNodeId);
+  if (!limitStatus) return { ok: false, reason: "parent-not-found" };
+  if (!limitStatus.canContinue) {
+    return {
+      ok: false,
+      reason:
+        limitStatus.pathLength >= PATH_SCENE_LIMIT - 1
+          ? "path-limit-reached"
+          : "tree-limit-reached",
+    };
+  }
 
   const existingIds = new Set<string>(Object.keys(story.nodes));
   for (const node of Object.values(story.nodes)) {
@@ -583,7 +671,9 @@ export type LinkConclusionResult =
         | "parent-is-ending"
         | "already-finished"
         | "identifier-conflict"
-        | "invalid-scene";
+        | "invalid-scene"
+        | "path-limit-reached"
+        | "tree-limit-reached";
     };
 
 /**
@@ -604,6 +694,18 @@ export function linkConclusion(
   if (parent.isEnding) return { ok: false, reason: "parent-is-ending" };
   if (parent.choices.some((choice) => choice.source === "finish")) {
     return { ok: false, reason: "already-finished" };
+  }
+
+  const limitStatus = getGenerationLimitStatus(story, parentNodeId);
+  if (!limitStatus) return { ok: false, reason: "parent-not-found" };
+  if (!limitStatus.canFinish) {
+    return {
+      ok: false,
+      reason:
+        limitStatus.pathLimitReached
+          ? "path-limit-reached"
+          : "tree-limit-reached",
+    };
   }
 
   const existingIds = new Set<string>(Object.keys(story.nodes));
@@ -684,7 +786,9 @@ export type RewriteLeafSceneResult =
         | "node-is-ending"
         | "node-has-children"
         | "identifier-conflict"
-        | "invalid-scene";
+        | "invalid-scene"
+        | "path-limit-reached"
+        | "tree-limit-reached";
     };
 
 /**
@@ -702,6 +806,18 @@ export function rewriteLeafScene(
   if (node.isEnding) return { ok: false, reason: "node-is-ending" };
   if (node.choices.some((choice) => choice.childId)) {
     return { ok: false, reason: "node-has-children" };
+  }
+
+  const limitStatus = getGenerationLimitStatus(story, nodeId);
+  if (!limitStatus) return { ok: false, reason: "node-not-found" };
+  if (!limitStatus.canRewrite) {
+    return {
+      ok: false,
+      reason:
+        limitStatus.pathLength >= PATH_SCENE_LIMIT - 1
+          ? "path-limit-reached"
+          : "tree-limit-reached",
+    };
   }
 
   const existingIds = new Set<string>(Object.keys(story.nodes));

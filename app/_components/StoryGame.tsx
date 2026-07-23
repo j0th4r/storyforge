@@ -8,11 +8,14 @@ import {
   createOpeningStory,
   deleteBranch,
   getActivePath,
+  getGenerationLimitStatus,
   linkConclusion,
   linkCustomContinuation,
   linkSuggestedContinuation,
   navigateToNode,
+  PATH_SCENE_LIMIT,
   rewriteLeafScene,
+  TREE_NODE_LIMIT,
   type BranchingStory,
   type StoryChoice,
 } from "../_lib/branching-story";
@@ -553,6 +556,7 @@ export default function StoryGame({
     const parent = baseStory.nodes[parentNodeId];
     const choice = parent?.choices.find((item) => item.id === choiceId);
     const activePath = getActivePath(baseStory, parentNodeId);
+    const limitStatus = getGenerationLimitStatus(baseStory, parentNodeId);
     if (
       !parent ||
       parent.isEnding ||
@@ -560,7 +564,8 @@ export default function StoryGame({
       !choice ||
       choice.source !== "suggested" ||
       choice.childId ||
-      !activePath
+      !activePath ||
+      !limitStatus?.canContinue
     ) {
       return;
     }
@@ -700,12 +705,14 @@ export default function StoryGame({
     const baseStory = story;
     const parent = baseStory.nodes[parentNodeId];
     const activePath = getActivePath(baseStory, parentNodeId);
+    const limitStatus = getGenerationLimitStatus(baseStory, parentNodeId);
     const label = rawLabel.trim();
     if (
       !parent ||
       parent.isEnding ||
       baseStory.currentNodeId !== parentNodeId ||
       !activePath ||
+      !limitStatus?.canContinue ||
       label.length === 0 ||
       label.length > 160
     ) {
@@ -849,11 +856,13 @@ export default function StoryGame({
     const baseStory = story;
     const parent = baseStory.nodes[parentNodeId];
     const activePath = getActivePath(baseStory, parentNodeId);
+    const limitStatus = getGenerationLimitStatus(baseStory, parentNodeId);
     if (
       !parent ||
       parent.isEnding ||
       baseStory.currentNodeId !== parentNodeId ||
       !activePath ||
+      !limitStatus?.canFinish ||
       parent.choices.some((choice) => choice.source === "finish")
     ) {
       return;
@@ -991,11 +1000,13 @@ export default function StoryGame({
     const baseStory = story;
     const node = baseStory.nodes[nodeId];
     const activePath = getActivePath(baseStory, nodeId);
+    const limitStatus = getGenerationLimitStatus(baseStory, nodeId);
     if (
       !node ||
       node.isEnding ||
       node.choices.some((choice) => choice.childId) ||
-      !activePath
+      !activePath ||
+      !limitStatus?.canRewrite
     ) {
       return;
     }
@@ -1424,6 +1435,18 @@ export default function StoryGame({
       rewriteGeneration.nodeId === currentNode.id
         ? rewriteGeneration.message
         : null;
+    const limitStatus = getGenerationLimitStatus(story, currentNode.id);
+    const canGenerateContinuation = limitStatus?.canContinue ?? false;
+    const canGenerateEnding = limitStatus?.canFinish ?? false;
+    const limitMessage = !limitStatus
+      ? null
+      : limitStatus.treeLimitReached
+        ? `This story has reached its limit of ${TREE_NODE_LIMIT} scenes. Existing branches remain readable, but no more scenes can be added.`
+        : limitStatus.pathLimitReached
+          ? `This path has reached its limit of ${PATH_SCENE_LIMIT} scenes. Existing branches remain readable, but no more scenes can be added here.`
+          : !canGenerateContinuation
+            ? "This path is almost full. Finish this adventure to give it a satisfying ending."
+            : null;
 
     return (
       <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
@@ -1576,6 +1599,9 @@ export default function StoryGame({
                   canRewrite={canRewriteCurrentNode}
                   rewritePending={isCurrentNodeRewritePending}
                   rewriteError={currentNodeRewriteError}
+                  canGenerateContinuation={canGenerateContinuation}
+                  canGenerateEnding={canGenerateEnding}
+                  limitMessage={limitMessage}
                   onChoose={chooseSuggestion}
                   onRetry={retryContinuation}
                   onSubmitCustomChoice={submitCustomChoice}
