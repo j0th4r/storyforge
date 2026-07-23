@@ -760,3 +760,85 @@ export function rewriteLeafScene(
 export function storyHasEnding(story: BranchingStory): boolean {
   return Object.values(story.nodes).some((node) => node.isEnding);
 }
+
+export type DeleteBranchResult =
+  | { ok: true; story: BranchingStory }
+  | {
+      ok: false;
+      reason: "node-not-found" | "root-protected" | "invalid-time";
+    };
+
+/**
+ * Deletes a generated non-root node and every descendant scene. The choice
+ * that led to the deleted node is repaired on its parent: a suggested choice
+ * is cleared back to an unlinked choice so it can be generated again, while a
+ * custom or finish choice (which cannot exist without a child, per the story
+ * schema) is removed entirely. If the current node was inside the deleted
+ * subtree, the parent of the deleted node becomes current.
+ */
+export function deleteBranch(
+  story: BranchingStory,
+  nodeId: string,
+  now: string
+): DeleteBranchResult {
+  const node = story.nodes[nodeId];
+  if (!node) return { ok: false, reason: "node-not-found" };
+  if (nodeId === story.rootNodeId) {
+    return { ok: false, reason: "root-protected" };
+  }
+  if (!isIsoDate(now)) return { ok: false, reason: "invalid-time" };
+
+  const subtreeIds = new Set<string>();
+  const queue: string[] = [nodeId];
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (subtreeIds.has(id)) continue;
+    subtreeIds.add(id);
+    const current = story.nodes[id];
+    if (!current) continue;
+    for (const choice of current.choices) {
+      if (choice.childId) queue.push(choice.childId);
+    }
+  }
+
+  const remainingNodes: Record<string, SceneNode> = {};
+  for (const [id, existingNode] of Object.entries(story.nodes)) {
+    if (!subtreeIds.has(id)) remainingNodes[id] = existingNode;
+  }
+
+  const parentId = node.parentId as string;
+  const parent = remainingNodes[parentId];
+  if (parent) {
+    const repairedChoices: StoryChoice[] = [];
+    for (const choice of parent.choices) {
+      if (choice.childId !== nodeId) {
+        repairedChoices.push(choice);
+        continue;
+      }
+      if (choice.source === "suggested") {
+        repairedChoices.push({
+          id: choice.id,
+          label: choice.label,
+          source: choice.source,
+        });
+      }
+      // Custom and finish choices cannot exist without a child, so they are
+      // removed entirely rather than left dangling.
+    }
+    remainingNodes[parentId] = { ...parent, choices: repairedChoices };
+  }
+
+  const currentNodeId = subtreeIds.has(story.currentNodeId)
+    ? parentId
+    : story.currentNodeId;
+
+  return {
+    ok: true,
+    story: {
+      ...story,
+      nodes: remainingNodes,
+      currentNodeId,
+      updatedAt: now,
+    },
+  };
+}

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   createOpeningStory,
+  deleteBranch,
   getActivePath,
   linkConclusion,
   linkCustomContinuation,
@@ -1129,6 +1130,40 @@ export default function StoryGame({
     void generateConclusion(story.currentNodeId);
   }
 
+  function deleteStoryBranch(nodeId: string) {
+    if (!story) return;
+
+    const deleted = deleteBranch(story, nodeId, new Date().toISOString());
+    if (!deleted.ok) return;
+
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, deleted.story)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    const destination = deleted.story.nodes[deleted.story.currentNodeId];
+
+    setStory(deleted.story);
+    setStorageWarning(storageWarningFor(saveResult));
+    setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
+    setStoryStatus(
+      deleted.story.currentNodeId !== story.currentNodeId
+        ? `Branch deleted. Now reading: ${destination?.mapLabel ?? ""}.`
+        : "Branch deleted."
+    );
+    setNewSceneId(null);
+    setNavigatedSceneId(
+      deleted.story.currentNodeId !== story.currentNodeId
+        ? deleted.story.currentNodeId
+        : null
+    );
+  }
+
   function navigateStory(nodeId: string) {
     if (!story) return;
     const destination = story.nodes[nodeId];
@@ -1552,7 +1587,11 @@ export default function StoryGame({
               )}
             </div>
 
-            <StoryPaths story={story} onNavigate={navigateStory} />
+            <StoryPaths
+              story={story}
+              onNavigate={navigateStory}
+              onDeleteBranch={deleteStoryBranch}
+            />
           </div>
         </main>
       </div>
