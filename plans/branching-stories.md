@@ -458,23 +458,23 @@ verification matrix from the PRD.
 
 ### Acceptance criteria
 
-- [ ] Every inline generation operation exposes a working cancel action backed
+- [x] Every inline generation operation exposes a working cancel action backed
       by request cancellation
-- [ ] Cancellation restores the initiating scene controls and creates no node,
+- [x] Cancellation restores the initiating scene controls and creates no node,
       choice link, rewrite, ending, or autosave mutation
-- [ ] Only one generation operation can be active within a story experience
-- [ ] Each request is bound to its originating story, parent node, and operation
-- [ ] Late results from cancelled, superseded, deleted, or navigated-away
+- [x] Only one generation operation can be active within a story experience
+- [x] Each request is bound to its originating story, parent node, and operation
+- [x] Late results from cancelled, superseded, deleted, or navigated-away
       requests cannot mutate in-memory or saved state
-- [ ] Retry repeats the same operation against the unchanged valid tree and
+- [x] Retry repeats the same operation against the unchanged valid tree and
       cannot create duplicate or partial nodes
-- [ ] Generation status, cancellation, errors, successful append, current-path
+- [x] Generation status, cancellation, errors, successful append, current-path
       changes, and storage warnings are announced clearly to screen readers
-- [ ] Controls unrelated to generation remain usable while an inline request is
+- [x] Controls unrelated to generation remain usable while an inline request is
       pending
-- [ ] Previously saved stories remain readable and navigable when the API key is
+- [x] Previously saved stories remain readable and navigable when the API key is
       missing, the network is unavailable, or Gemini fails
-- [ ] Invalid or outdated local data cannot crash the story or library routes
+- [x] Invalid or outdated local data cannot crash the story or library routes
 - [ ] Manual verification covers suggested and custom branching, instant branch
       reopening, two endings, rewrite eligibility, cancellation, retry, deletion
       repair, refresh/resume, rename, all three limits, invalid storage, and
@@ -482,5 +482,5 @@ verification matrix from the PRD.
 - [ ] Manual verification covers complete keyboard operation, focus return,
       status announcements, mobile Story Paths, text overflow, and
       reduced-motion behavior
-- [ ] No branching workflow makes a dynamic image-generation request
-- [ ] The full unit suite, lint, and production build pass
+- [x] No branching workflow makes a dynamic image-generation request
+- [x] The full unit suite, lint, and production build pass

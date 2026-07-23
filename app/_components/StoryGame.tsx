@@ -206,7 +206,13 @@ function isSafetyRejectionPayload(payload: unknown): boolean {
   );
 }
 
-function PendingScene({ choiceLabel }: { choiceLabel: string }) {
+function PendingScene({
+  choiceLabel,
+  onCancel,
+}: {
+  choiceLabel: string;
+  onCancel: () => void;
+}) {
   return (
     <article
       aria-live="polite"
@@ -221,24 +227,33 @@ function PendingScene({ choiceLabel }: { choiceLabel: string }) {
           {choiceLabel}
         </p>
       </div>
-      <div className="flex items-center gap-4 p-6 sm:p-9">
-        <Image
-          src="/illustrations/mascot.svg"
-          alt=""
-          width={72}
-          height={72}
-          className="sf-float shrink-0"
-        />
-        <div>
-          <p className="font-display text-xl font-bold text-indigo-950">
-            Sparkle is writing the next scene...
-          </p>
-          <div aria-hidden="true" className="mt-3 flex gap-2">
-            <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-amber-400" />
-            <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-sky-400 [animation-delay:160ms]" />
-            <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-rose-400 [animation-delay:320ms]" />
+      <div className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-9">
+        <div className="flex items-center gap-4">
+          <Image
+            src="/illustrations/mascot.svg"
+            alt=""
+            width={72}
+            height={72}
+            className="sf-float shrink-0"
+          />
+          <div>
+            <p className="font-display text-xl font-bold text-indigo-950">
+              Sparkle is writing the next scene...
+            </p>
+            <div aria-hidden="true" className="mt-3 flex gap-2">
+              <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-amber-400" />
+              <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-sky-400 [animation-delay:160ms]" />
+              <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-rose-400 [animation-delay:320ms]" />
+            </div>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-full border-2 border-indigo-200 px-5 py-2 font-bold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+        >
+          Cancel
+        </button>
       </div>
     </article>
   );
@@ -1114,6 +1129,24 @@ export default function StoryGame({
     void generateRewrite(rewriteGeneration.nodeId);
   }
 
+  function cancelInlineGeneration() {
+    if (inlineGeneration.status !== "pending") return;
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setInlineGeneration({ status: "idle" });
+    setStoryStatus("Generation cancelled. You can choose again.");
+  }
+
+  function cancelRewrite() {
+    if (rewriteGeneration.status !== "pending") return;
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setRewriteGeneration({ status: "idle" });
+    setStoryStatus("Rewrite cancelled. The original scene is unchanged.");
+  }
+
   function chooseSuggestion(choice: StoryChoice) {
     if (!story) return;
     if (choice.childId) {
@@ -1575,7 +1608,10 @@ export default function StoryGame({
               </div>
 
               {pending && (
-                <PendingScene choiceLabel={inlineGeneration.choiceLabel} />
+                <PendingScene
+                  choiceLabel={inlineGeneration.choiceLabel}
+                  onCancel={cancelInlineGeneration}
+                />
               )}
 
               {currentNode.isEnding ? (
@@ -1609,6 +1645,7 @@ export default function StoryGame({
                   onRetryFinish={retryFinish}
                   onRewrite={() => void generateRewrite(currentNode.id)}
                   onRetryRewrite={retryRewrite}
+                  onCancelRewrite={cancelRewrite}
                 />
               )}
             </div>

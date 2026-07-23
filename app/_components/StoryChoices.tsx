@@ -24,6 +24,7 @@ export default function StoryChoices({
   onRetryFinish,
   onRewrite,
   onRetryRewrite,
+  onCancelRewrite,
 }: {
   node: SceneNode;
   pending: boolean;
@@ -46,6 +47,7 @@ export default function StoryChoices({
   onRetryFinish: () => void;
   onRewrite: () => void;
   onRetryRewrite: () => void;
+  onCancelRewrite: () => void;
 }) {
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [customValue, setCustomValue] = useState("");
@@ -248,17 +250,34 @@ export default function StoryChoices({
         >
           Finish this adventure
         </button>
-        {canRewrite && (
+        {canRewrite && !rewritePending && (
           <button
             type="button"
             onClick={onRewrite}
             disabled={busy || !canGenerateContinuation}
             aria-disabled={!canGenerateContinuation}
-            aria-busy={rewritePending}
             className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
           >
-            {rewritePending ? "Rewriting this scene..." : "Rewrite this scene"}
+            Rewrite this scene
           </button>
+        )}
+        {canRewrite && rewritePending && (
+          <div
+            aria-live="polite"
+            aria-busy="true"
+            className="flex items-center gap-3 rounded-full border-2 border-indigo-200 bg-indigo-50 px-6 py-3"
+          >
+            <span className="font-bold text-indigo-700">
+              Rewriting this scene...
+            </span>
+            <button
+              type="button"
+              onClick={onCancelRewrite}
+              className="rounded-full border-2 border-indigo-300 bg-white px-4 py-1.5 font-bold text-indigo-700 transition hover:border-indigo-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            >
+              Cancel
+            </button>
+          </div>
         )}
       </div>
 
