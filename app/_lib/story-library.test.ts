@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createOpeningStory } from "./branching-story";
 import {
+  deleteStory,
   loadStory,
   readStoryLibrary,
+  renameStory,
+  replaceStory,
   saveNewStory,
   STORY_LIBRARY_KEY,
+  STORY_LIBRARY_LIMIT,
   type StorageLike,
 } from "./story-library";
 
@@ -17,6 +21,18 @@ class MemoryStorage implements StorageLike {
 
   setItem(key: string, value: string) {
     this.values.set(key, value);
+  }
+}
+
+class ReadOnlyStorage implements StorageLike {
+  constructor(private values: Map<string, string>) {}
+
+  getItem(key: string) {
+    return this.values.get(key) ?? null;
+  }
+
+  setItem(): void {
+    throw new Error("storage is full");
   }
 }
 
@@ -82,5 +98,136 @@ describe("story library", () => {
       ok: false,
       reason: "unsupported-version",
     });
+  });
+
+  it("renames a story and leaves other stories unchanged", () => {
+    const storage = new MemoryStorage();
+    const storyOne = makeStory("story-1");
+    const storyTwo = makeStory("story-2");
+    saveNewStory(storage, storyOne);
+    saveNewStory(storage, storyTwo);
+
+    const result = renameStory(storage, storyOne.id, "Mina's Grand Quest", "2026-07-23T09:00:00.000Z");
+    expect(result).toEqual({ ok: true });
+
+    const library = readStoryLibrary(storage);
+    expect(library.ok).toBe(true);
+    if (!library.ok) return;
+    const renamed = library.stories.find((story) => story.id === storyOne.id);
+    expect(renamed?.title).toBe("Mina's Grand Quest");
+    expect(renamed?.updatedAt).toBe("2026-07-23T09:00:00.000Z");
+    const untouched = library.stories.find((story) => story.id === storyTwo.id);
+    expect(untouched).toEqual(storyTwo);
+  });
+
+  it("rejects renaming a story to a blank title", () => {
+    const storage = new MemoryStorage();
+    const story = makeStory("story-1");
+    saveNewStory(storage, story);
+
+    const result = renameStory(storage, story.id, "   ", "2026-07-23T09:00:00.000Z");
+    expect(result).toEqual({ ok: false, reason: "invalid-title" });
+
+    const library = readStoryLibrary(storage);
+    expect(library.ok && library.stories[0]).toEqual(story);
+  });
+
+  it("reports not-found when renaming a story that does not exist", () => {
+    const storage = new MemoryStorage();
+    const result = renameStory(
+      storage,
+      "missing-story",
+      "New Title",
+      "2026-07-23T09:00:00.000Z"
+    );
+    expect(result).toEqual({ ok: false, reason: "not-found" });
+  });
+
+  it("deletes a story and leaves unrelated stories unchanged", () => {
+    const storage = new MemoryStorage();
+    const storyOne = makeStory("story-1");
+    const storyTwo = makeStory("story-2");
+    saveNewStory(storage, storyOne);
+    saveNewStory(storage, storyTwo);
+
+    expect(deleteStory(storage, storyOne.id)).toEqual({ ok: true });
+
+    const library = readStoryLibrary(storage);
+    expect(library.ok).toBe(true);
+    if (!library.ok) return;
+    expect(library.stories).toEqual([storyTwo]);
+  });
+
+  it("reports not-found when deleting a story that does not exist", () => {
+    const storage = new MemoryStorage();
+    saveNewStory(storage, makeStory("story-1"));
+
+    expect(deleteStory(storage, "missing-story")).toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+  });
+
+  it("restores the ability to save after deleting below the limit", () => {
+    const storage = new MemoryStorage();
+    for (let i = 0; i < STORY_LIBRARY_LIMIT; i++) {
+      saveNewStory(storage, makeStory(`story-${i}`));
+    }
+
+    const eleventh = makeStory("story-eleventh");
+    expect(saveNewStory(storage, eleventh)).toEqual({
+      ok: false,
+      reason: "limit-reached",
+    });
+
+    expect(deleteStory(storage, "story-0")).toEqual({ ok: true });
+    expect(saveNewStory(storage, eleventh)).toEqual({ ok: true });
+  });
+
+  it("surfaces a write failure without throwing when renaming fails to persist", () => {
+    const story = makeStory("story-1");
+    const values = new Map<string, string>([
+      [
+        STORY_LIBRARY_KEY,
+        JSON.stringify({ version: 1, stories: [story] }),
+      ],
+    ]);
+    const storage = new ReadOnlyStorage(values);
+
+    expect(
+      renameStory(storage, story.id, "New Title", "2026-07-23T09:00:00.000Z")
+    ).toEqual({ ok: false, reason: "write-failed" });
+  });
+
+  it("surfaces a write failure without throwing when deleting fails to persist", () => {
+    const story = makeStory("story-1");
+    const values = new Map<string, string>([
+      [
+        STORY_LIBRARY_KEY,
+        JSON.stringify({ version: 1, stories: [story] }),
+      ],
+    ]);
+    const storage = new ReadOnlyStorage(values);
+
+    expect(deleteStory(storage, story.id)).toEqual({
+      ok: false,
+      reason: "write-failed",
+    });
+  });
+
+  it("preserves immutable questionnaire answers when a story is replaced", () => {
+    const storage = new MemoryStorage();
+    const story = makeStory("story-1");
+    saveNewStory(storage, story);
+
+    const updated = {
+      ...story,
+      currentNodeId: story.rootNodeId,
+      updatedAt: "2026-07-23T09:30:00.000Z",
+    };
+    expect(replaceStory(storage, updated)).toEqual({ ok: true });
+
+    const loaded = loadStory(storage, story.id);
+    expect(loaded.ok && loaded.story?.answers).toEqual(story.answers);
   });
 });

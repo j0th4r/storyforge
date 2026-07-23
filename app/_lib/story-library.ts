@@ -53,6 +53,24 @@ export type SaveStoryResult =
         | "write-failed";
     };
 
+export type RenameStoryResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason:
+        | LibraryReadFailureReason
+        | "invalid-title"
+        | "not-found"
+        | "write-failed";
+    };
+
+export type DeleteStoryResult =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: LibraryReadFailureReason | "not-found" | "write-failed";
+    };
+
 export function readStoryLibrary(storage: StorageLike): StoryLibraryReadResult {
   let serialized: string | null;
   try {
@@ -167,6 +185,75 @@ export function saveNewStory(
       JSON.stringify({
         version: BRANCHING_STORY_VERSION,
         stories: [...library.stories, validStory],
+      })
+    );
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "write-failed" };
+  }
+}
+
+export function renameStory(
+  storage: StorageLike,
+  storyId: string,
+  title: string,
+  now: string
+): RenameStoryResult {
+  const trimmedTitle = title.trim();
+  if (
+    trimmedTitle.length === 0 ||
+    trimmedTitle.length > 100 ||
+    Number.isNaN(Date.parse(now))
+  ) {
+    return { ok: false, reason: "invalid-title" };
+  }
+
+  const library = readStoryLibrary(storage);
+  if (!library.ok) return { ok: false, reason: library.reason };
+  const storyIndex = library.stories.findIndex(
+    (savedStory) => savedStory.id === storyId
+  );
+  if (storyIndex === -1) return { ok: false, reason: "not-found" };
+
+  const stories = [...library.stories];
+  stories[storyIndex] = {
+    ...stories[storyIndex],
+    title: trimmedTitle,
+    updatedAt: now,
+  };
+  try {
+    storage.setItem(
+      STORY_LIBRARY_KEY,
+      JSON.stringify({
+        version: BRANCHING_STORY_VERSION,
+        stories,
+      })
+    );
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "write-failed" };
+  }
+}
+
+export function deleteStory(
+  storage: StorageLike,
+  storyId: string
+): DeleteStoryResult {
+  const library = readStoryLibrary(storage);
+  if (!library.ok) return { ok: false, reason: library.reason };
+  if (!library.stories.some((savedStory) => savedStory.id === storyId)) {
+    return { ok: false, reason: "not-found" };
+  }
+
+  const stories = library.stories.filter(
+    (savedStory) => savedStory.id !== storyId
+  );
+  try {
+    storage.setItem(
+      STORY_LIBRARY_KEY,
+      JSON.stringify({
+        version: BRANCHING_STORY_VERSION,
+        stories,
       })
     );
     return { ok: true };

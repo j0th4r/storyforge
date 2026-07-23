@@ -19,8 +19,10 @@ import { getCategory } from "../_lib/categories";
 import { highlightAnswers } from "../_lib/highlight";
 import {
   loadStory,
+  readStoryLibrary,
   replaceStory,
   saveNewStory,
+  STORY_LIBRARY_LIMIT,
   type SaveStoryResult,
 } from "../_lib/story-library";
 import {
@@ -44,6 +46,7 @@ type Phase =
   | "generation-error"
   | "restoring"
   | "recovery"
+  | "library-full"
   | "story";
 
 type InlineGenerationState =
@@ -158,6 +161,12 @@ function getStorage(): Storage | null {
   }
 }
 
+function isLibraryFull(storage: Storage | null): boolean {
+  if (!storage) return false;
+  const library = readStoryLibrary(storage);
+  return library.ok && library.stories.length >= STORY_LIBRARY_LIMIT;
+}
+
 function storageWarningFor(result: SaveStoryResult): string | null {
   if (result.ok) return null;
   if (result.reason === "limit-reached") {
@@ -242,9 +251,10 @@ export default function StoryGame({
   const category = getCategory(slug)!;
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [phase, setPhase] = useState<Phase>(
-    initialStoryId !== undefined ? "restoring" : "questions"
-  );
+  const [phase, setPhase] = useState<Phase>(() => {
+    if (initialStoryId !== undefined) return "restoring";
+    return isLibraryFull(getStorage()) ? "library-full" : "questions";
+  });
   const [story, setStory] = useState<BranchingStory | null>(null);
   const [writingMessage, setWritingMessage] = useState(0);
   const [generationError, setGenerationError] = useState("");
@@ -393,9 +403,9 @@ export default function StoryGame({
     setStoryStatus("");
     setNewSceneId(null);
     setNavigatedSceneId(null);
-    setPhase("questions");
     router.replace(`/play/${slug}`, { scroll: false });
     window.scrollTo({ top: 0 });
+    setPhase(isLibraryFull(getStorage()) ? "library-full" : "questions");
   }
 
   function returnToQuestions() {
@@ -420,6 +430,11 @@ export default function StoryGame({
   }
 
   async function generateOpening() {
+    if (isLibraryFull(getStorage())) {
+      setPhase("library-full");
+      return;
+    }
+
     const lockedAnswers = normalizedAnswers();
     const runId = ++runIdRef.current;
     abortRef.current?.abort();
@@ -1298,6 +1313,37 @@ export default function StoryGame({
             >
               Start a new story
             </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (phase === "library-full") {
+    return (
+      <div className="flex flex-1 items-center justify-center px-6 py-12">
+        <main className="w-full max-w-lg text-center">
+          <Image
+            src="/illustrations/mascot.svg"
+            alt="Sparkle the dragon"
+            width={104}
+            height={104}
+            className="mx-auto"
+          />
+          <h1 className="mt-5 font-display text-3xl font-bold text-indigo-950">
+            My Stories is full
+          </h1>
+          <p role="alert" className="mt-3 text-lg text-slate-600">
+            You already have {STORY_LIBRARY_LIMIT} saved stories. Delete one
+            in My Stories before starting a new adventure.
+          </p>
+          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+            <Link
+              href="/stories"
+              className="rounded-full bg-amber-400 px-7 py-3 font-bold text-indigo-950 shadow-md transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            >
+              My Stories
+            </Link>
           </div>
         </main>
       </div>
