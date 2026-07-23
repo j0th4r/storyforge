@@ -6,20 +6,27 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   createOpeningStory,
+  getActivePath,
+  linkSuggestedContinuation,
   type BranchingStory,
+  type StoryChoice,
 } from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
 import { highlightAnswers } from "../_lib/highlight";
 import {
   loadStory,
+  replaceStory,
   saveNewStory,
   type SaveStoryResult,
 } from "../_lib/story-library";
 import {
+  parseContinuationGenerationResult,
   parseOpeningGenerationResult,
+  type ContinuationGenerationResult,
   type OpeningGenerationResult,
 } from "../_lib/story-generation";
 import { getStoryIllustration } from "../_lib/story-illustrations";
+import StoryChoices from "./StoryChoices";
 
 type Phase =
   | "questions"
@@ -28,6 +35,22 @@ type Phase =
   | "restoring"
   | "recovery"
   | "story";
+
+type InlineGenerationState =
+  | { status: "idle" }
+  | {
+      status: "pending";
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+    }
+  | {
+      status: "error";
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+      message: string;
+    };
 
 const cheers = [
   "Hi there! I'm Sparkle! Let's make a story together!",
@@ -95,6 +118,59 @@ function storageWarningFor(result: SaveStoryResult): string | null {
   return "This story is open, but recent changes may not survive a refresh.";
 }
 
+function generationErrorMessage(payload: unknown, fallback: string): string {
+  if (
+    typeof payload === "object" &&
+    payload !== null &&
+    "error" in payload &&
+    typeof payload.error === "object" &&
+    payload.error !== null &&
+    "message" in payload.error &&
+    typeof payload.error.message === "string"
+  ) {
+    return payload.error.message;
+  }
+  return fallback;
+}
+
+function PendingScene({ choiceLabel }: { choiceLabel: string }) {
+  return (
+    <article
+      aria-live="polite"
+      aria-busy="true"
+      className="mt-8 overflow-hidden rounded-lg border-2 border-indigo-200 bg-white shadow-md"
+    >
+      <div className="border-b border-indigo-100 bg-indigo-50 px-6 py-4 sm:px-9">
+        <p className="text-sm font-bold uppercase text-indigo-600">
+          Following your choice
+        </p>
+        <p className="mt-1 [overflow-wrap:anywhere] font-display text-xl font-bold text-indigo-950">
+          {choiceLabel}
+        </p>
+      </div>
+      <div className="flex items-center gap-4 p-6 sm:p-9">
+        <Image
+          src="/illustrations/mascot.svg"
+          alt=""
+          width={72}
+          height={72}
+          className="sf-float shrink-0"
+        />
+        <div>
+          <p className="font-display text-xl font-bold text-indigo-950">
+            Sparkle is writing the next scene...
+          </p>
+          <div aria-hidden="true" className="mt-3 flex gap-2">
+            <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-amber-400" />
+            <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-sky-400 [animation-delay:160ms]" />
+            <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-rose-400 [animation-delay:320ms]" />
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default function StoryGame({
   slug,
   initialStoryId,
@@ -114,10 +190,15 @@ export default function StoryGame({
   const [generationError, setGenerationError] = useState("");
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [recoveryMessage, setRecoveryMessage] = useState("");
+  const [inlineGeneration, setInlineGeneration] =
+    useState<InlineGenerationState>({ status: "idle" });
+  const [storyStatus, setStoryStatus] = useState("");
+  const [newSceneId, setNewSceneId] = useState<string | null>(null);
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const inMemoryStoryIdRef = useRef<string | null>(null);
   const recoveryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const newSceneRef = useRef<HTMLElement>(null);
 
   const questions = category.questions;
   const question = questions[step];
@@ -139,6 +220,25 @@ export default function StoryGame({
       recoveryHeadingRef.current?.focus();
     }
   }, [phase]);
+
+  useEffect(() => {
+    if (!newSceneId || story?.currentNodeId !== newSceneId) return;
+
+    const id = window.requestAnimationFrame(() => {
+      const target = newSceneRef.current;
+      if (!target) return;
+      const reducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      target.scrollIntoView({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
+      target.focus({ preventScroll: true });
+      setNewSceneId(null);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [newSceneId, story?.currentNodeId]);
 
   useEffect(() => {
     if (initialStoryId === undefined) {
@@ -182,6 +282,9 @@ export default function StoryGame({
       inMemoryStoryIdRef.current = result.story.id;
       setStory(result.story);
       setAnswers({ ...result.story.answers });
+      setInlineGeneration({ status: "idle" });
+      setStoryStatus("");
+      setNewSceneId(null);
       setPhase("story");
     }, 0);
     return () => window.clearTimeout(id);
@@ -199,6 +302,9 @@ export default function StoryGame({
     setGenerationError("");
     setStorageWarning(null);
     setRecoveryMessage("");
+    setInlineGeneration({ status: "idle" });
+    setStoryStatus("");
+    setNewSceneId(null);
     setPhase("questions");
     router.replace(`/play/${slug}`, { scroll: false });
     window.scrollTo({ top: 0 });
@@ -209,6 +315,9 @@ export default function StoryGame({
     abortRef.current?.abort();
     abortRef.current = null;
     setGenerationError("");
+    setInlineGeneration({ status: "idle" });
+    setStoryStatus("");
+    setNewSceneId(null);
     setPhase("questions");
     setStep(questions.length - 1);
     window.scrollTo({ top: 0 });
@@ -253,17 +362,12 @@ export default function StoryGame({
         ? parseOpeningGenerationResult(payload)
         : null;
       if (!generated) {
-        const message =
-          typeof payload === "object" &&
-          payload !== null &&
-          "error" in payload &&
-          typeof payload.error === "object" &&
-          payload.error !== null &&
-          "message" in payload.error &&
-          typeof payload.error.message === "string"
-            ? payload.error.message
-            : "Sparkle lost the story thread. Please try again.";
-        setGenerationError(message);
+        setGenerationError(
+          generationErrorMessage(
+            payload,
+            "Sparkle lost the story thread. Please try again."
+          )
+        );
         setPhase("generation-error");
         return;
       }
@@ -278,6 +382,9 @@ export default function StoryGame({
       setAnswers(lockedAnswers);
       setStory(nextStory);
       setStorageWarning(storageWarningFor(saveResult));
+      setInlineGeneration({ status: "idle" });
+      setStoryStatus("Your opening scene is ready.");
+      setNewSceneId(null);
       setPhase("story");
       router.replace(`/play/${slug}?story=${encodeURIComponent(nextStory.id)}`, {
         scroll: false,
@@ -320,6 +427,156 @@ export default function StoryGame({
       },
       now,
     });
+  }
+
+  async function generateContinuation(
+    parentNodeId: string,
+    choiceId: string
+  ) {
+    if (!story || inlineGeneration.status === "pending") return;
+
+    const baseStory = story;
+    const parent = baseStory.nodes[parentNodeId];
+    const choice = parent?.choices.find((item) => item.id === choiceId);
+    const activePath = getActivePath(baseStory, parentNodeId);
+    if (
+      !parent ||
+      parent.isEnding ||
+      baseStory.currentNodeId !== parentNodeId ||
+      !choice ||
+      choice.source !== "suggested" ||
+      choice.childId ||
+      !activePath
+    ) {
+      return;
+    }
+
+    const runId = ++runIdRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const isCurrent = () =>
+      runIdRef.current === runId &&
+      inMemoryStoryIdRef.current === baseStory.id;
+    const requestState = {
+      parentNodeId,
+      choiceId,
+      choiceLabel: choice.label,
+    };
+
+    setStoryStatus("");
+    setNewSceneId(null);
+    setInlineGeneration({ status: "pending", ...requestState });
+
+    try {
+      const response = await fetch("/api/story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: baseStory.category,
+          operation: "continuation",
+          answers: baseStory.answers,
+          activePath: activePath.map((scene) => ({
+            text: scene.text,
+            mapLabel: scene.mapLabel,
+            normalizedDecision: scene.incomingDecision,
+            isEnding: scene.isEnding,
+          })),
+          selectedChoice: {
+            label: choice.label,
+            source: "suggested",
+          },
+        }),
+        signal: controller.signal,
+      });
+      const payload: unknown = await response.json();
+      if (!isCurrent()) return;
+
+      const generated = response.ok
+        ? parseContinuationGenerationResult(payload)
+        : null;
+      if (!generated) {
+        setInlineGeneration({
+          status: "error",
+          ...requestState,
+          message: generationErrorMessage(
+            payload,
+            "Sparkle lost the story thread. Please try that choice again."
+          ),
+        });
+        return;
+      }
+
+      appendContinuation(baseStory, generated, requestState);
+    } catch (error) {
+      if (
+        !isCurrent() ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
+      setInlineGeneration({
+        status: "error",
+        ...requestState,
+        message:
+          "Sparkle lost the story thread. Please check your connection and try that choice again.",
+      });
+    } finally {
+      if (isCurrent()) abortRef.current = null;
+    }
+  }
+
+  function appendContinuation(
+    baseStory: BranchingStory,
+    generated: ContinuationGenerationResult,
+    requestState: {
+      parentNodeId: string;
+      choiceId: string;
+      choiceLabel: string;
+    }
+  ) {
+    const childNodeId = crypto.randomUUID();
+    const linked = linkSuggestedContinuation(baseStory, {
+      parentNodeId: requestState.parentNodeId,
+      choiceId: requestState.choiceId,
+      childNodeId,
+      childChoiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      scene: generated.scene,
+      now: new Date().toISOString(),
+    });
+    if (!linked.ok) {
+      setInlineGeneration({
+        status: "error",
+        ...requestState,
+        message:
+          "That part of the story changed before Sparkle finished. Please choose again.",
+      });
+      return;
+    }
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, linked.story)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    setStory(linked.story);
+    setStorageWarning(storageWarningFor(saveResult));
+    setInlineGeneration({ status: "idle" });
+    setStoryStatus(`New scene added: ${generated.scene.mapLabel}.`);
+    setNewSceneId(childNodeId);
+  }
+
+  function chooseSuggestion(choice: StoryChoice) {
+    if (!story) return;
+    void generateContinuation(story.currentNodeId, choice.id);
+  }
+
+  function retryContinuation() {
+    if (inlineGeneration.status !== "error") return;
+    void generateContinuation(
+      inlineGeneration.parentNodeId,
+      inlineGeneration.choiceId
+    );
   }
 
   function nextQuestion() {
@@ -460,12 +717,24 @@ export default function StoryGame({
   }
 
   if (phase === "story" && story) {
-    const root = story.nodes[story.rootNodeId];
-    const illustration = getStoryIllustration(category, "opening", 0);
+    const path =
+      getActivePath(story) ?? [story.nodes[story.rootNodeId]].filter(Boolean);
+    const currentNode = path[path.length - 1];
+    const pending =
+      inlineGeneration.status === "pending" &&
+      inlineGeneration.parentNodeId === currentNode.id;
+    const inlineError =
+      inlineGeneration.status === "error" &&
+      inlineGeneration.parentNodeId === currentNode.id
+        ? inlineGeneration.message
+        : null;
 
     return (
       <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
         <main className="mx-auto w-full max-w-3xl">
+          <p aria-live="polite" className="sr-only">
+            {storyStatus}
+          </p>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
               href="/stories"
@@ -501,45 +770,74 @@ export default function StoryGame({
             A story starring {story.answers.name}
           </p>
 
-          <article className="mt-9 overflow-hidden rounded-lg bg-white shadow-md">
-            <div className="flex justify-center bg-sky-50 p-5 sm:p-7">
-              <Image
-                src={illustration.src}
-                alt={illustration.alt}
-                width={560}
-                height={320}
-                priority
-                className="h-auto max-h-72 w-auto max-w-full"
-              />
-            </div>
-            <div className="p-6 sm:p-9">
-              <p className="mb-4 font-display text-sm font-bold uppercase text-indigo-500">
-                {root.mapLabel}
-              </p>
-              <StoryText text={root.text} answers={story.answers} />
-            </div>
-          </article>
+          <div className="mt-9 space-y-8">
+            {path.map((scene, index) => {
+              const illustration = getStoryIllustration(
+                category,
+                index === 0 ? "opening" : "intermediate",
+                index
+              );
+              const headingId = `scene-heading-${scene.id}`;
 
-          <section aria-labelledby="next-choices" className="mt-8">
-            <h2
-              id="next-choices"
-              className="text-center font-display text-2xl font-bold text-indigo-950"
-            >
-              What could happen next?
-            </h2>
-            <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-              {root.choices.map((choice) => (
-                <li
-                  key={choice.id}
-                  className="min-w-0 rounded-lg border-2 border-indigo-200 bg-white px-5 py-4 text-center text-lg font-bold text-indigo-900 shadow-sm"
-                >
-                  <span className="[overflow-wrap:anywhere]">
-                    {choice.label}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
+              return (
+                <div key={scene.id}>
+                  {scene.incomingDecision && (
+                    <div className="mb-4 flex items-center gap-3 px-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-px flex-1 bg-indigo-200"
+                      />
+                      <p className="max-w-[80%] [overflow-wrap:anywhere] text-center text-sm font-bold text-indigo-700">
+                        You chose: {scene.incomingDecision}
+                      </p>
+                      <span
+                        aria-hidden="true"
+                        className="h-px flex-1 bg-indigo-200"
+                      />
+                    </div>
+                  )}
+                  <article
+                    ref={scene.id === newSceneId ? newSceneRef : undefined}
+                    tabIndex={scene.id === newSceneId ? -1 : undefined}
+                    aria-labelledby={headingId}
+                    className="scroll-mt-24 overflow-hidden rounded-lg bg-white shadow-md outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-700"
+                  >
+                    <div className="flex justify-center bg-sky-50 p-5 sm:p-7">
+                      <Image
+                        src={illustration.src}
+                        alt={illustration.alt}
+                        width={560}
+                        height={320}
+                        priority={index === 0}
+                        className="h-auto max-h-72 w-auto max-w-full"
+                      />
+                    </div>
+                    <div className="p-6 sm:p-9">
+                      <h2
+                        id={headingId}
+                        className="mb-4 font-display text-sm font-bold uppercase text-indigo-500"
+                      >
+                        {scene.mapLabel}
+                      </h2>
+                      <StoryText text={scene.text} answers={story.answers} />
+                    </div>
+                  </article>
+                </div>
+              );
+            })}
+          </div>
+
+          {pending && (
+            <PendingScene choiceLabel={inlineGeneration.choiceLabel} />
+          )}
+
+          <StoryChoices
+            node={currentNode}
+            pending={pending}
+            error={inlineError}
+            onChoose={chooseSuggestion}
+            onRetry={retryContinuation}
+          />
         </main>
       </div>
     );

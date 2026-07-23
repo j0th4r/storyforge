@@ -8,9 +8,10 @@ import {
   type SafetySetting,
 } from "@google/genai";
 import {
+  parseContinuationGenerationResult,
   parseOpeningGenerationResult,
-  type OpeningGenerationRequest,
-  type OpeningGenerationResult,
+  type StoryGenerationRequest,
+  type StoryGenerationResult as GeneratedStoryScene,
 } from "../story-generation";
 
 export const GEMINI_MODEL = "gemini-2.5-flash";
@@ -29,7 +30,7 @@ export type StoryGenerationFailure = {
 };
 
 export type StoryGenerationResult =
-  | { ok: true; result: OpeningGenerationResult }
+  | { ok: true; result: GeneratedStoryScene }
   | StoryGenerationFailure;
 
 const openingSchema: Schema = {
@@ -57,6 +58,39 @@ const openingSchema: Schema = {
   },
   required: ["title", "text", "mapLabel", "suggestions"],
   propertyOrdering: ["title", "text", "mapLabel", "suggestions"],
+};
+
+const continuationSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    text: {
+      type: Type.STRING,
+      description: "One continuation scene, between 90 and 140 words",
+    },
+    mapLabel: {
+      type: Type.STRING,
+      description: "A concise label of no more than eight words",
+    },
+    normalizedDecision: {
+      type: Type.STRING,
+      description:
+        "A short, child-safe label that restates the selected decision",
+    },
+    suggestions: {
+      type: Type.ARRAY,
+      description: "Exactly two distinct next decisions for the hero",
+      items: { type: Type.STRING },
+      minItems: "2",
+      maxItems: "2",
+    },
+  },
+  required: ["text", "mapLabel", "normalizedDecision", "suggestions"],
+  propertyOrdering: [
+    "text",
+    "mapLabel",
+    "normalizedDecision",
+    "suggestions",
+  ],
 };
 
 const safetySettings: SafetySetting[] = [
@@ -125,36 +159,101 @@ Opening requirements:
 - Return only the requested JSON fields.`;
 }
 
-function parseProviderResult(value: unknown): OpeningGenerationResult | null {
+function buildContinuationPrompt(
+  request: Extract<StoryGenerationRequest, { operation: "continuation" }>
+): string {
+  const answerLines = Object.entries(answerLabels)
+    .map(
+      ([id, label]) =>
+        `- ${label}: ${JSON.stringify(request.answers[id]?.trim() ?? "")}`
+    )
+    .join("\n");
+  const pathLines = request.activePath
+    .map(
+      (scene, index) => `Scene ${index + 1}: ${JSON.stringify(scene.text)}
+Scene label: ${JSON.stringify(scene.mapLabel)}
+Decision leading here: ${
+        scene.normalizedDecision === null
+          ? "Opening scene"
+          : JSON.stringify(scene.normalizedDecision)
+      }`
+    )
+    .join("\n\n");
+  const age = Number(request.answers.age);
+
+  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Continue the active path of a story set in a magical kingdom.
+
+The child's immutable questionnaire answers:
+${answerLines}
+
+The active story path:
+${pathLines}
+
+The creator selected this suggested decision:
+${JSON.stringify(request.selectedChoice.label)}
+
+Continuation requirements:
+- Write exactly one new scene of 90 to 140 words.
+- Make the events follow the selected decision clearly and consequentially.
+- Continue the existing characters, facts, tone, and unresolved action without recapping the whole path.
+- Use questionnaire details naturally when they fit, without forcing all of them into the scene.
+- ${describeReadingLevel(age)}
+- Keep the story strictly child-safe: no violence, cruelty, romance, adult themes, dangerous instructions, or horror. Mild storybook suspense is acceptable.
+- Return a concise normalizedDecision that restates the selected decision in child-friendly language.
+- Give the scene a concise map label of no more than eight words.
+- End at a fresh decision point and suggest exactly two distinct, concrete, age-appropriate actions.
+- Do not conclude the adventure.
+- Return only the requested JSON fields.`;
+}
+
+function parseProviderResult(
+  value: unknown,
+  operation: StoryGenerationRequest["operation"]
+): GeneratedStoryScene | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
   }
-  const { title, text, mapLabel, suggestions } = value as {
+  const { title, text, mapLabel, normalizedDecision, suggestions } = value as {
     title?: unknown;
     text?: unknown;
     mapLabel?: unknown;
+    normalizedDecision?: unknown;
     suggestions?: unknown;
   };
-  return parseOpeningGenerationResult({
-    operation: "opening",
-    title,
-    scene: {
-      text,
-      mapLabel,
-      normalizedDecision: null,
-      isEnding: false,
-      suggestions,
-    },
-  });
+  return operation === "opening"
+    ? parseOpeningGenerationResult({
+        operation: "opening",
+        title,
+        scene: {
+          text,
+          mapLabel,
+          normalizedDecision: null,
+          isEnding: false,
+          suggestions,
+        },
+      })
+    : parseContinuationGenerationResult({
+        operation: "continuation",
+        scene: {
+          text,
+          mapLabel,
+          normalizedDecision,
+          isEnding: false,
+          suggestions,
+        },
+      });
 }
 
 export async function generateStoryScene(
-  request: OpeningGenerationRequest
+  request: StoryGenerationRequest
 ): Promise<StoryGenerationResult> {
   if (request.category !== "magical-kingdom") {
     return { ok: false, reason: "unsupported-category" };
   }
-  if (request.operation !== "opening") {
+  if (
+    request.operation !== "opening" &&
+    request.operation !== "continuation"
+  ) {
     return { ok: false, reason: "unsupported-operation" };
   }
 
@@ -170,10 +269,16 @@ export async function generateStoryScene(
   try {
     const response = await ai.models.generateContent({
       model: GEMINI_MODEL,
-      contents: buildOpeningPrompt(request.answers),
+      contents:
+        request.operation === "opening"
+          ? buildOpeningPrompt(request.answers)
+          : buildContinuationPrompt(request),
       config: {
         responseMimeType: "application/json",
-        responseSchema: openingSchema,
+        responseSchema:
+          request.operation === "opening"
+            ? openingSchema
+            : continuationSchema,
         safetySettings,
         abortSignal: controller.signal,
       },
@@ -196,7 +301,7 @@ export async function generateStoryScene(
   }
 
   try {
-    const result = parseProviderResult(JSON.parse(text));
+    const result = parseProviderResult(JSON.parse(text), request.operation);
     return result
       ? { ok: true, result }
       : { ok: false, reason: "malformed" };

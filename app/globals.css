@@ -147,6 +147,19 @@ body {
   }
 }
 
+@keyframes sf-pending-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-5px);
+  }
+}
+
 /* ---------- Utilities ---------- */
 
 .sf-fade-up {
@@ -225,6 +238,10 @@ body {
 
 .sf-shimmer {
   animation: sf-shimmer 1.8s var(--ease-out-quint) infinite;
+}
+
+.sf-pending-dot {
+  animation: sf-pending-dot 1.2s ease-in-out infinite;
 }
 
 /* ---------- Accessibility ---------- */

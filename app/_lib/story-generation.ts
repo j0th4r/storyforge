@@ -7,12 +7,36 @@ export type StoryGenerationOperation =
   | "rewrite"
   | "conclusion";
 
+export type StoryPathScene = {
+  text: string;
+  mapLabel: string;
+  normalizedDecision: string | null;
+  isEnding: false;
+};
+
+export type SelectedStoryChoice = {
+  label: string;
+  source: "suggested";
+};
+
 export type OpeningGenerationRequest = {
   category: string;
   operation: "opening";
   answers: Record<string, string>;
   activePath: [];
 };
+
+export type ContinuationGenerationRequest = {
+  category: string;
+  operation: "continuation";
+  answers: Record<string, string>;
+  activePath: StoryPathScene[];
+  selectedChoice: SelectedStoryChoice;
+};
+
+export type StoryGenerationRequest =
+  | OpeningGenerationRequest
+  | ContinuationGenerationRequest;
 
 export type OpeningGenerationResult = {
   operation: "opening";
@@ -25,6 +49,21 @@ export type OpeningGenerationResult = {
     suggestions: [string, string];
   };
 };
+
+export type ContinuationGenerationResult = {
+  operation: "continuation";
+  scene: {
+    text: string;
+    mapLabel: string;
+    normalizedDecision: string;
+    isEnding: false;
+    suggestions: [string, string];
+  };
+};
+
+export type StoryGenerationResult =
+  | OpeningGenerationResult
+  | ContinuationGenerationResult;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -48,23 +87,13 @@ export function countWords(text: string): number {
   return normalized ? normalized.split(/\s+/u).length : 0;
 }
 
-export function parseStoryGenerationRequest(
+function parseAnswers(
   value: unknown,
   requiredAnswerIds: readonly string[]
-): OpeningGenerationRequest | null {
-  if (
-    !isRecord(value) ||
-    typeof value.category !== "string" ||
-    value.category.trim().length === 0 ||
-    value.operation !== "opening" ||
-    !isRecord(value.answers) ||
-    !Array.isArray(value.activePath) ||
-    value.activePath.length !== 0
-  ) {
-    return null;
-  }
+): Record<string, string> | null {
+  if (!isRecord(value)) return null;
 
-  const answerKeys = Object.keys(value.answers);
+  const answerKeys = Object.keys(value);
   if (
     answerKeys.length !== requiredAnswerIds.length ||
     !requiredAnswerIds.every((id) => answerKeys.includes(id))
@@ -74,53 +103,118 @@ export function parseStoryGenerationRequest(
 
   const answers: Record<string, string> = {};
   for (const id of requiredAnswerIds) {
-    const answer = normalizeBoundedString(value.answers[id], 1, 160);
+    const answer = normalizeBoundedString(value[id], 1, 160);
     if (!answer) return null;
     answers[id] = answer;
   }
 
   const age = Number(answers.age);
+  if ("age" in answers && (!Number.isInteger(age) || age < 1 || age > 17)) {
+    return null;
+  }
+
+  return answers;
+}
+
+function parseStoryPath(value: unknown): StoryPathScene[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 12) {
+    return null;
+  }
+
+  const path: StoryPathScene[] = [];
+  for (const [index, rawScene] of value.entries()) {
+    if (!isRecord(rawScene) || rawScene.isEnding !== false) return null;
+
+    const text = normalizeBoundedString(rawScene.text, 1, 10_000);
+    const mapLabel = normalizeBoundedString(rawScene.mapLabel, 1, 60);
+    const normalizedDecision =
+      rawScene.normalizedDecision === null
+        ? null
+        : normalizeBoundedString(rawScene.normalizedDecision, 1, 120);
+    if (
+      !text ||
+      !mapLabel ||
+      countWords(mapLabel) > 8 ||
+      (index === 0
+        ? normalizedDecision !== null
+        : normalizedDecision === null)
+    ) {
+      return null;
+    }
+
+    path.push({
+      text,
+      mapLabel,
+      normalizedDecision,
+      isEnding: false,
+    });
+  }
+  return path;
+}
+
+export function parseStoryGenerationRequest(
+  value: unknown,
+  requiredAnswerIds: readonly string[]
+): StoryGenerationRequest | null {
   if (
-    "age" in answers &&
-    (!Number.isInteger(age) || age < 1 || age > 17)
+    !isRecord(value) ||
+    typeof value.category !== "string" ||
+    value.category.trim().length === 0 ||
+    (value.operation !== "opening" && value.operation !== "continuation")
   ) {
     return null;
   }
 
+  const answers = parseAnswers(value.answers, requiredAnswerIds);
+  if (!answers) return null;
+
+  const category = value.category.trim();
+  if (value.operation === "opening") {
+    if (!Array.isArray(value.activePath) || value.activePath.length !== 0) {
+      return null;
+    }
+    return { category, operation: "opening", answers, activePath: [] };
+  }
+
+  const activePath = parseStoryPath(value.activePath);
+  if (!activePath || !isRecord(value.selectedChoice)) return null;
+  const label = normalizeBoundedString(value.selectedChoice.label, 3, 120);
+  if (!label || value.selectedChoice.source !== "suggested") return null;
+
   return {
-    category: value.category.trim(),
-    operation: "opening",
+    category,
+    operation: "continuation",
     answers,
-    activePath: [],
+    activePath,
+    selectedChoice: { label, source: "suggested" },
   };
 }
 
-export function parseOpeningGenerationResult(
-  value: unknown
-): OpeningGenerationResult | null {
-  if (!isRecord(value) || value.operation !== "opening") return null;
-  const title = normalizeBoundedString(value.title, 1, 100);
-  if (!title || !isRecord(value.scene)) return null;
-
-  const { scene } = value;
-  const text = normalizeBoundedString(scene.text, 1, 10_000);
-  const mapLabel = normalizeBoundedString(scene.mapLabel, 1, 60);
+function parseNonEndingScene(value: unknown): {
+  text: string;
+  mapLabel: string;
+  normalizedDecision: string | null;
+  isEnding: false;
+  suggestions: [string, string];
+} | null {
+  if (!isRecord(value)) return null;
+  const text = normalizeBoundedString(value.text, 1, 10_000);
+  const mapLabel = normalizeBoundedString(value.mapLabel, 1, 60);
   if (
     !text ||
     !mapLabel ||
     countWords(text) < SCENE_MIN_WORDS ||
     countWords(text) > SCENE_MAX_WORDS ||
     countWords(mapLabel) > 8 ||
-    scene.normalizedDecision !== null ||
-    scene.isEnding !== false ||
-    !Array.isArray(scene.suggestions) ||
-    scene.suggestions.length !== 2
+    value.isEnding !== false ||
+    !Array.isArray(value.suggestions) ||
+    value.suggestions.length !== 2
   ) {
     return null;
   }
 
-  const firstSuggestion = normalizeBoundedString(scene.suggestions[0], 3, 120);
-  const secondSuggestion = normalizeBoundedString(scene.suggestions[1], 3, 120);
+  const firstSuggestion = normalizeBoundedString(value.suggestions[0], 3, 120);
+  const secondSuggestion = normalizeBoundedString(value.suggestions[1], 3, 120);
   if (
     !firstSuggestion ||
     !secondSuggestion ||
@@ -131,15 +225,47 @@ export function parseOpeningGenerationResult(
     return null;
   }
 
+  const normalizedDecision =
+    value.normalizedDecision === null
+      ? null
+      : normalizeBoundedString(value.normalizedDecision, 1, 120);
+  if (value.normalizedDecision !== null && normalizedDecision === null) {
+    return null;
+  }
+
+  return {
+    text,
+    mapLabel,
+    normalizedDecision,
+    isEnding: false,
+    suggestions: [firstSuggestion, secondSuggestion],
+  };
+}
+
+export function parseOpeningGenerationResult(
+  value: unknown
+): OpeningGenerationResult | null {
+  if (!isRecord(value) || value.operation !== "opening") return null;
+  const title = normalizeBoundedString(value.title, 1, 100);
+  const scene = parseNonEndingScene(value.scene);
+  if (!title || !scene || scene.normalizedDecision !== null) return null;
+
   return {
     operation: "opening",
     title,
-    scene: {
-      text,
-      mapLabel,
-      normalizedDecision: null,
-      isEnding: false,
-      suggestions: [firstSuggestion, secondSuggestion],
-    },
+    scene: { ...scene, normalizedDecision: null },
+  };
+}
+
+export function parseContinuationGenerationResult(
+  value: unknown
+): ContinuationGenerationResult | null {
+  if (!isRecord(value) || value.operation !== "continuation") return null;
+  const scene = parseNonEndingScene(value.scene);
+  if (!scene || scene.normalizedDecision === null) return null;
+
+  return {
+    operation: "continuation",
+    scene: { ...scene, normalizedDecision: scene.normalizedDecision },
   };
 }

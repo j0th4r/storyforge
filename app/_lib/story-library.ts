@@ -48,6 +48,7 @@ export type SaveStoryResult =
         | LibraryReadFailureReason
         | "invalid-story"
         | "already-exists"
+        | "not-found"
         | "limit-reached"
         | "write-failed";
     };
@@ -166,6 +167,36 @@ export function saveNewStory(
       JSON.stringify({
         version: BRANCHING_STORY_VERSION,
         stories: [...library.stories, validStory],
+      })
+    );
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "write-failed" };
+  }
+}
+
+export function replaceStory(
+  storage: StorageLike,
+  story: BranchingStory
+): SaveStoryResult {
+  const validStory = parseBranchingStory(story);
+  if (!validStory) return { ok: false, reason: "invalid-story" };
+
+  const library = readStoryLibrary(storage);
+  if (!library.ok) return { ok: false, reason: library.reason };
+  const storyIndex = library.stories.findIndex(
+    (savedStory) => savedStory.id === validStory.id
+  );
+  if (storyIndex === -1) return { ok: false, reason: "not-found" };
+
+  const stories = [...library.stories];
+  stories[storyIndex] = validStory;
+  try {
+    storage.setItem(
+      STORY_LIBRARY_KEY,
+      JSON.stringify({
+        version: BRANCHING_STORY_VERSION,
+        stories,
       })
     );
     return { ok: true };

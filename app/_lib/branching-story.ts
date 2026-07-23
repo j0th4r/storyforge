@@ -174,7 +174,6 @@ export function parseBranchingStory(value: unknown): BranchingStory | null {
       if (
         !child ||
         child.parentId !== node.id ||
-        child.incomingDecision !== choice.label ||
         referencedChildren.has(child.id)
       ) {
         return null;
@@ -271,5 +270,149 @@ export function createOpeningStory({
     },
     createdAt: now,
     updatedAt: now,
+  };
+}
+
+export function getActivePath(
+  story: BranchingStory,
+  nodeId = story.currentNodeId
+): SceneNode[] | null {
+  const path: SceneNode[] = [];
+  const visited = new Set<string>();
+  let current = story.nodes[nodeId];
+
+  while (current) {
+    if (visited.has(current.id)) return null;
+    visited.add(current.id);
+    path.unshift(current);
+
+    if (current.parentId === null) {
+      return current.id === story.rootNodeId ? path : null;
+    }
+    current = story.nodes[current.parentId];
+  }
+
+  return null;
+}
+
+type ContinuationSceneInput = {
+  text: string;
+  mapLabel: string;
+  normalizedDecision: string;
+  suggestions: readonly [string, string];
+};
+
+type LinkSuggestedContinuationInput = {
+  parentNodeId: string;
+  choiceId: string;
+  childNodeId: string;
+  childChoiceIds: readonly [string, string];
+  scene: ContinuationSceneInput;
+  now: string;
+};
+
+export type LinkSuggestedContinuationResult =
+  | { ok: true; story: BranchingStory }
+  | {
+      ok: false;
+      reason:
+        | "parent-not-found"
+        | "parent-not-current"
+        | "parent-is-ending"
+        | "choice-not-found"
+        | "choice-not-suggested"
+        | "choice-already-linked"
+        | "identifier-conflict"
+        | "invalid-scene";
+    };
+
+export function linkSuggestedContinuation(
+  story: BranchingStory,
+  {
+    parentNodeId,
+    choiceId,
+    childNodeId,
+    childChoiceIds,
+    scene,
+    now,
+  }: LinkSuggestedContinuationInput
+): LinkSuggestedContinuationResult {
+  const parent = story.nodes[parentNodeId];
+  if (!parent) return { ok: false, reason: "parent-not-found" };
+  if (story.currentNodeId !== parentNodeId) {
+    return { ok: false, reason: "parent-not-current" };
+  }
+  if (parent.isEnding) return { ok: false, reason: "parent-is-ending" };
+
+  const selectedChoice = parent.choices.find(
+    (choice) => choice.id === choiceId
+  );
+  if (!selectedChoice) return { ok: false, reason: "choice-not-found" };
+  if (selectedChoice.source !== "suggested") {
+    return { ok: false, reason: "choice-not-suggested" };
+  }
+  if (selectedChoice.childId) {
+    return { ok: false, reason: "choice-already-linked" };
+  }
+
+  const existingIds = new Set<string>(Object.keys(story.nodes));
+  for (const node of Object.values(story.nodes)) {
+    for (const choice of node.choices) existingIds.add(choice.id);
+  }
+  const newIds = [childNodeId, ...childChoiceIds];
+  if (
+    new Set(newIds).size !== newIds.length ||
+    newIds.some((id) => !isNonEmptyString(id) || existingIds.has(id))
+  ) {
+    return { ok: false, reason: "identifier-conflict" };
+  }
+
+  const [firstSuggestion, secondSuggestion] = scene.suggestions;
+  if (
+    !isNonEmptyString(scene.text) ||
+    !isNonEmptyString(scene.mapLabel) ||
+    !isNonEmptyString(scene.normalizedDecision) ||
+    !isNonEmptyString(firstSuggestion) ||
+    !isNonEmptyString(secondSuggestion) ||
+    firstSuggestion.localeCompare(secondSuggestion, undefined, {
+      sensitivity: "base",
+    }) === 0 ||
+    !isIsoDate(now)
+  ) {
+    return { ok: false, reason: "invalid-scene" };
+  }
+
+  const child: SceneNode = {
+    id: childNodeId,
+    parentId: parentNodeId,
+    text: scene.text,
+    mapLabel: scene.mapLabel,
+    incomingDecision: scene.normalizedDecision,
+    isEnding: false,
+    choices: scene.suggestions.map((label, index) => ({
+      id: childChoiceIds[index],
+      label,
+      source: "suggested" as const,
+    })),
+  };
+  const linkedParent: SceneNode = {
+    ...parent,
+    choices: parent.choices.map((choice) =>
+      choice.id === choiceId ? { ...choice, childId: childNodeId } : choice
+    ),
+  };
+
+  return {
+    ok: true,
+    story: {
+      ...story,
+      currentNodeId: childNodeId,
+      nodes: {
+        ...story.nodes,
+        [parentNodeId]: linkedParent,
+        [childNodeId]: child,
+      },
+      updatedAt: now,
+    },
   };
 }
