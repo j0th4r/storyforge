@@ -11,22 +11,32 @@ export default function StoryChoices({
   error,
   customChoiceError,
   finishError,
+  canRewrite,
+  rewritePending,
+  rewriteError,
   onChoose,
   onRetry,
   onSubmitCustomChoice,
   onFinish,
   onRetryFinish,
+  onRewrite,
+  onRetryRewrite,
 }: {
   node: SceneNode;
   pending: boolean;
   error: string | null;
   customChoiceError: string | null;
   finishError: string | null;
+  canRewrite: boolean;
+  rewritePending: boolean;
+  rewriteError: string | null;
   onChoose: (choice: StoryChoice) => void;
   onRetry: () => void;
   onSubmitCustomChoice: (label: string) => void;
   onFinish: () => void;
   onRetryFinish: () => void;
+  onRewrite: () => void;
+  onRetryRewrite: () => void;
 }) {
   const [isCustomOpen, setIsCustomOpen] = useState(false);
   const [customValue, setCustomValue] = useState("");
@@ -40,8 +50,9 @@ export default function StoryChoices({
   );
   const trimmedCustomValue = customValue.trim();
   const remainingCharacters = CUSTOM_CHOICE_MAX_LENGTH - customValue.length;
+  const busy = pending || rewritePending;
   const canSubmitCustom =
-    !pending &&
+    !busy &&
     trimmedCustomValue.length > 0 &&
     customValue.length <= CUSTOM_CHOICE_MAX_LENGTH;
 
@@ -64,7 +75,7 @@ export default function StoryChoices({
   return (
     <section
       aria-labelledby={`next-choices-${node.id}`}
-      aria-busy={pending}
+      aria-busy={busy}
       className="mt-8"
     >
       {error && (
@@ -94,7 +105,7 @@ export default function StoryChoices({
             <button
               type="button"
               onClick={() => onChoose(choice)}
-              disabled={pending}
+              disabled={busy}
               className="h-full w-full rounded-lg border-2 border-indigo-200 bg-white px-5 py-4 text-center text-lg font-bold text-indigo-900 shadow-sm transition enabled:hover:-translate-y-0.5 enabled:hover:border-indigo-400 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
               <span className="[overflow-wrap:anywhere]">{choice.label}</span>
@@ -115,7 +126,7 @@ export default function StoryChoices({
               type="button"
               ref={customToggleRef}
               onClick={openCustomChoice}
-              disabled={pending}
+              disabled={busy}
               className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
               Make my own choice
@@ -147,7 +158,7 @@ export default function StoryChoices({
               rows={2}
               value={customValue}
               maxLength={CUSTOM_CHOICE_MAX_LENGTH}
-              disabled={pending}
+              disabled={busy}
               aria-describedby={customHintId}
               onChange={(event) => setCustomValue(event.target.value)}
               placeholder="e.g., Sneak past the sleepy dragon"
@@ -172,7 +183,7 @@ export default function StoryChoices({
               <button
                 type="button"
                 onClick={closeCustomChoice}
-                disabled={pending}
+                disabled={busy}
                 className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
               >
                 Cancel
@@ -197,16 +208,42 @@ export default function StoryChoices({
         </div>
       )}
 
-      <div className="mt-4 flex justify-center">
+      <div className="mt-4 flex flex-wrap justify-center gap-3">
         <button
           type="button"
           onClick={onFinish}
-          disabled={pending}
+          disabled={busy}
           className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
         >
           Finish this adventure
         </button>
+        {canRewrite && (
+          <button
+            type="button"
+            onClick={onRewrite}
+            disabled={busy}
+            aria-busy={rewritePending}
+            className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+          >
+            {rewritePending ? "Rewriting this scene..." : "Rewrite this scene"}
+          </button>
+        )}
       </div>
+
+      {rewriteError && (
+        <div className="mt-5 rounded-lg border-2 border-rose-200 bg-rose-50 p-5 text-center">
+          <p role="alert" className="font-semibold text-rose-900">
+            {rewriteError}
+          </p>
+          <button
+            type="button"
+            onClick={onRetryRewrite}
+            className="mt-4 rounded-full bg-indigo-700 px-6 py-3 font-bold text-white shadow-sm transition hover:bg-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+          >
+            Try rewriting again
+          </button>
+        </div>
+      )}
     </section>
   );
 }

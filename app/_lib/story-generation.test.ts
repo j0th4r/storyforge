@@ -3,6 +3,7 @@ import {
   parseConclusionGenerationResult,
   parseContinuationGenerationResult,
   parseOpeningGenerationResult,
+  parseRewriteGenerationResult,
   parseStoryGenerationRequest,
 } from "./story-generation";
 
@@ -334,6 +335,117 @@ describe("parseConclusionGenerationResult", () => {
           isEnding: true,
         },
       })
+    ).toBeNull();
+  });
+});
+
+describe("parseRewriteGenerationResult", () => {
+  const rewriteText = Array.from(
+    { length: 100 },
+    (_, index) => `word${index + 1}`
+  ).join(" ");
+
+  it("accepts a valid rewrite scene with exactly two distinct suggestions", () => {
+    expect(
+      parseRewriteGenerationResult({
+        operation: "rewrite",
+        scene: {
+          text: rewriteText,
+          mapLabel: "Shimmering Path",
+          normalizedDecision: null,
+          isEnding: false,
+          suggestions: ["Follow the shimmer", "Call out to the woods"],
+        },
+      })
+    ).toEqual({
+      operation: "rewrite",
+      scene: {
+        text: rewriteText,
+        mapLabel: "Shimmering Path",
+        normalizedDecision: null,
+        isEnding: false,
+        suggestions: ["Follow the shimmer", "Call out to the woods"],
+      },
+    });
+  });
+
+  it("rejects an ending-shaped or incorrectly sized rewrite result", () => {
+    const valid = {
+      operation: "rewrite",
+      scene: {
+        text: rewriteText,
+        mapLabel: "Shimmering Path",
+        normalizedDecision: null,
+        isEnding: false,
+        suggestions: ["Follow the shimmer", "Call out to the woods"],
+      },
+    };
+
+    expect(
+      parseRewriteGenerationResult({
+        ...valid,
+        scene: { ...valid.scene, isEnding: true },
+      })
+    ).toBeNull();
+    expect(
+      parseRewriteGenerationResult({
+        ...valid,
+        scene: {
+          ...valid.scene,
+          text: Array.from({ length: 89 }, () => "word").join(" "),
+        },
+      })
+    ).toBeNull();
+    expect(
+      parseRewriteGenerationResult({
+        ...valid,
+        scene: {
+          ...valid.scene,
+          suggestions: ["Follow the shimmer", "follow the shimmer"],
+        },
+      })
+    ).toBeNull();
+  });
+});
+
+describe("parseStoryGenerationRequest rewrite operation", () => {
+  const validPathScene = {
+    text: "Mina and Pip discovered a moonlit gate beside the castle.",
+    mapLabel: "Moonlit Gate",
+    normalizedDecision: null,
+    isEnding: false,
+  };
+
+  it("accepts a rewrite request with an active path and no selected choice", () => {
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "rewrite",
+          answers: { name: "Mina", age: "8" },
+          activePath: [validPathScene],
+        },
+        ["name", "age"]
+      )
+    ).toEqual({
+      category: "magical-kingdom",
+      operation: "rewrite",
+      answers: { name: "Mina", age: "8" },
+      activePath: [validPathScene],
+    });
+  });
+
+  it("rejects a rewrite request with an empty active path", () => {
+    expect(
+      parseStoryGenerationRequest(
+        {
+          category: "magical-kingdom",
+          operation: "rewrite",
+          answers: { name: "Mina", age: "8" },
+          activePath: [],
+        },
+        ["name", "age"]
+      )
     ).toBeNull();
   });
 });

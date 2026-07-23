@@ -11,6 +11,7 @@ import {
   parseConclusionGenerationResult,
   parseContinuationGenerationResult,
   parseOpeningGenerationResult,
+  parseRewriteGenerationResult,
   type StoryGenerationRequest,
   type StoryGenerationResult as GeneratedStoryScene,
 } from "../story-generation";
@@ -98,6 +99,29 @@ const continuationSchema: Schema = {
     "normalizedDecision",
     "suggestions",
   ],
+};
+
+const rewriteSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    text: {
+      type: Type.STRING,
+      description: "The replacement scene, between 90 and 140 words",
+    },
+    mapLabel: {
+      type: Type.STRING,
+      description: "A concise label of no more than eight words",
+    },
+    suggestions: {
+      type: Type.ARRAY,
+      description: "Exactly two distinct next decisions for the hero",
+      items: { type: Type.STRING },
+      minItems: "2",
+      maxItems: "2",
+    },
+  },
+  required: ["text", "mapLabel", "suggestions"],
+  propertyOrdering: ["text", "mapLabel", "suggestions"],
 };
 
 const conclusionSchema: Schema = {
@@ -287,6 +311,61 @@ Conclusion requirements:
 - Return only the requested JSON fields.`;
 }
 
+function buildRewritePrompt(
+  request: Extract<StoryGenerationRequest, { operation: "rewrite" }>
+): string {
+  const answerLines = Object.entries(answerLabels)
+    .map(
+      ([id, label]) =>
+        `- ${label}: ${JSON.stringify(request.answers[id]?.trim() ?? "")}`
+    )
+    .join("\n");
+  const ancestorScenes = request.activePath.slice(0, -1);
+  const sceneToReplace = request.activePath[request.activePath.length - 1];
+  const ancestorLines = ancestorScenes
+    .map(
+      (scene, index) => `Scene ${index + 1}: ${JSON.stringify(scene.text)}
+Scene label: ${JSON.stringify(scene.mapLabel)}
+Decision leading here: ${
+        scene.normalizedDecision === null
+          ? "Opening scene"
+          : JSON.stringify(scene.normalizedDecision)
+      }`
+    )
+    .join("\n\n");
+  const age = Number(request.answers.age);
+
+  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Rewrite one scene of a story set in a magical kingdom. The creator did not like this scene and wants a fresh version that fits in the exact same place in the story.
+
+The child's immutable questionnaire answers:
+${answerLines}
+
+${
+  ancestorScenes.length > 0
+    ? `The story so far, leading up to the scene being rewritten:
+${ancestorLines}
+
+`
+    : ""
+}The scene to replace: ${JSON.stringify(sceneToReplace.text)}
+${
+  sceneToReplace.normalizedDecision === null
+    ? "This is the opening scene of the whole adventure."
+    : `Decision that led to this scene: ${JSON.stringify(sceneToReplace.normalizedDecision)}`
+}
+
+Rewrite requirements:
+- Write exactly one new scene of 90 to 140 words that stays true to the same decision (or opening role) but tells a different version of what happens.
+- Keep the same characters, established facts, tone, and place in the story; only the events and details of this one scene should change.
+- Use questionnaire details naturally when they fit, without forcing all of them into the scene.
+- ${describeReadingLevel(age)}
+- Keep the story strictly child-safe: no violence, cruelty, romance, adult themes, dangerous instructions, or horror. Mild storybook suspense is acceptable.
+- Give the scene a concise map label of no more than eight words.
+- End at a fresh decision point and suggest exactly two distinct, concrete, age-appropriate actions.
+- Do not conclude the adventure.
+- Return only the requested JSON fields.`;
+}
+
 function parseProviderResult(
   value: unknown,
   operation: StoryGenerationRequest["operation"]
@@ -325,6 +404,18 @@ function parseProviderResult(
       },
     });
   }
+  if (operation === "rewrite") {
+    return parseRewriteGenerationResult({
+      operation: "rewrite",
+      scene: {
+        text,
+        mapLabel,
+        normalizedDecision: null,
+        isEnding: false,
+        suggestions,
+      },
+    });
+  }
   return parseContinuationGenerationResult({
     operation: "continuation",
     scene: {
@@ -346,6 +437,7 @@ export async function generateStoryScene(
   if (
     request.operation !== "opening" &&
     request.operation !== "continuation" &&
+    request.operation !== "rewrite" &&
     request.operation !== "conclusion"
   ) {
     return { ok: false, reason: "unsupported-operation" };
@@ -368,7 +460,9 @@ export async function generateStoryScene(
           ? buildOpeningPrompt(request.answers)
           : request.operation === "conclusion"
             ? buildConclusionPrompt(request)
-            : buildContinuationPrompt(request),
+            : request.operation === "rewrite"
+              ? buildRewritePrompt(request)
+              : buildContinuationPrompt(request),
       config: {
         responseMimeType: "application/json",
         responseSchema:
@@ -376,7 +470,9 @@ export async function generateStoryScene(
             ? openingSchema
             : request.operation === "conclusion"
               ? conclusionSchema
-              : continuationSchema,
+              : request.operation === "rewrite"
+                ? rewriteSchema
+                : continuationSchema,
         safetySettings,
         abortSignal: controller.signal,
       },

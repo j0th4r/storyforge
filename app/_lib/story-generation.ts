@@ -47,10 +47,18 @@ export type ConclusionGenerationRequest = {
   activePath: StoryPathScene[];
 };
 
+export type RewriteGenerationRequest = {
+  category: string;
+  operation: "rewrite";
+  answers: Record<string, string>;
+  activePath: StoryPathScene[];
+};
+
 export type StoryGenerationRequest =
   | OpeningGenerationRequest
   | ContinuationGenerationRequest
-  | ConclusionGenerationRequest;
+  | ConclusionGenerationRequest
+  | RewriteGenerationRequest;
 
 export type OpeningGenerationResult = {
   operation: "opening";
@@ -85,10 +93,22 @@ export type ConclusionGenerationResult = {
   };
 };
 
+export type RewriteGenerationResult = {
+  operation: "rewrite";
+  scene: {
+    text: string;
+    mapLabel: string;
+    normalizedDecision: null;
+    isEnding: false;
+    suggestions: [string, string];
+  };
+};
+
 export type StoryGenerationResult =
   | OpeningGenerationResult
   | ContinuationGenerationResult
-  | ConclusionGenerationResult;
+  | ConclusionGenerationResult
+  | RewriteGenerationResult;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -187,6 +207,7 @@ export function parseStoryGenerationRequest(
     value.category.trim().length === 0 ||
     (value.operation !== "opening" &&
       value.operation !== "continuation" &&
+      value.operation !== "rewrite" &&
       value.operation !== "conclusion")
   ) {
     return null;
@@ -207,6 +228,12 @@ export function parseStoryGenerationRequest(
     const activePath = parseStoryPath(value.activePath);
     if (!activePath) return null;
     return { category, operation: "conclusion", answers, activePath };
+  }
+
+  if (value.operation === "rewrite") {
+    const activePath = parseStoryPath(value.activePath);
+    if (!activePath) return null;
+    return { category, operation: "rewrite", answers, activePath };
   }
 
   const activePath = parseStoryPath(value.activePath);
@@ -308,6 +335,19 @@ export function parseContinuationGenerationResult(
   return {
     operation: "continuation",
     scene: { ...scene, normalizedDecision: scene.normalizedDecision },
+  };
+}
+
+export function parseRewriteGenerationResult(
+  value: unknown
+): RewriteGenerationResult | null {
+  if (!isRecord(value) || value.operation !== "rewrite") return null;
+  const scene = parseNonEndingScene(value.scene);
+  if (!scene || scene.normalizedDecision !== null) return null;
+
+  return {
+    operation: "rewrite",
+    scene: { ...scene, normalizedDecision: null },
   };
 }
 

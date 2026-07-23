@@ -11,6 +11,7 @@ import {
   linkCustomContinuation,
   linkSuggestedContinuation,
   navigateToNode,
+  rewriteLeafScene,
   type BranchingStory,
   type StoryChoice,
 } from "../_lib/branching-story";
@@ -26,9 +27,11 @@ import {
   parseConclusionGenerationResult,
   parseContinuationGenerationResult,
   parseOpeningGenerationResult,
+  parseRewriteGenerationResult,
   type ConclusionGenerationResult,
   type ContinuationGenerationResult,
   type OpeningGenerationResult,
+  type RewriteGenerationResult,
 } from "../_lib/story-generation";
 import { getStoryIllustration } from "../_lib/story-illustrations";
 import Confetti from "./Confetti";
@@ -91,6 +94,11 @@ type InlineGenerationState =
       choiceLabel: string;
       message: string;
     };
+
+type RewriteGenerationState =
+  | { status: "idle" }
+  | { status: "pending"; nodeId: string }
+  | { status: "error"; nodeId: string; message: string };
 
 const cheers = [
   "Hi there! I'm Sparkle! Let's make a story together!",
@@ -244,6 +252,8 @@ export default function StoryGame({
   const [recoveryMessage, setRecoveryMessage] = useState("");
   const [inlineGeneration, setInlineGeneration] =
     useState<InlineGenerationState>({ status: "idle" });
+  const [rewriteGeneration, setRewriteGeneration] =
+    useState<RewriteGenerationState>({ status: "idle" });
   const [storyStatus, setStoryStatus] = useState("");
   const [newSceneId, setNewSceneId] = useState<string | null>(null);
   const [navigatedSceneId, setNavigatedSceneId] = useState<string | null>(null);
@@ -357,6 +367,7 @@ export default function StoryGame({
       setStory(result.story);
       setAnswers({ ...result.story.answers });
       setInlineGeneration({ status: "idle" });
+      setRewriteGeneration({ status: "idle" });
       setStoryStatus("");
       setNewSceneId(null);
       setNavigatedSceneId(null);
@@ -378,6 +389,7 @@ export default function StoryGame({
     setStorageWarning(null);
     setRecoveryMessage("");
     setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
     setStoryStatus("");
     setNewSceneId(null);
     setNavigatedSceneId(null);
@@ -392,6 +404,7 @@ export default function StoryGame({
     abortRef.current = null;
     setGenerationError("");
     setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
     setStoryStatus("");
     setNewSceneId(null);
     setNavigatedSceneId(null);
@@ -460,6 +473,7 @@ export default function StoryGame({
       setStory(nextStory);
       setStorageWarning(storageWarningFor(saveResult));
       setInlineGeneration({ status: "idle" });
+      setRewriteGeneration({ status: "idle" });
       setStoryStatus("Your opening scene is ready.");
       setNewSceneId(null);
       setNavigatedSceneId(null);
@@ -511,7 +525,13 @@ export default function StoryGame({
     parentNodeId: string,
     choiceId: string
   ) {
-    if (!story || inlineGeneration.status === "pending") return;
+    if (
+      !story ||
+      inlineGeneration.status === "pending" ||
+      rewriteGeneration.status === "pending"
+    ) {
+      return;
+    }
 
     const baseStory = story;
     const parent = baseStory.nodes[parentNodeId];
@@ -643,6 +663,7 @@ export default function StoryGame({
     setStory(linked.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
     setStoryStatus(`New scene added: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
@@ -652,7 +673,13 @@ export default function StoryGame({
     parentNodeId: string,
     rawLabel: string
   ) {
-    if (!story || inlineGeneration.status === "pending") return;
+    if (
+      !story ||
+      inlineGeneration.status === "pending" ||
+      rewriteGeneration.status === "pending"
+    ) {
+      return;
+    }
 
     const baseStory = story;
     const parent = baseStory.nodes[parentNodeId];
@@ -788,13 +815,20 @@ export default function StoryGame({
     setStory(linked.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
     setStoryStatus(`New scene added: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
   }
 
   async function generateConclusion(parentNodeId: string) {
-    if (!story || inlineGeneration.status === "pending") return;
+    if (
+      !story ||
+      inlineGeneration.status === "pending" ||
+      rewriteGeneration.status === "pending"
+    ) {
+      return;
+    }
 
     const baseStory = story;
     const parent = baseStory.nodes[parentNodeId];
@@ -919,6 +953,7 @@ export default function StoryGame({
     setStory(linked.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
     setStoryStatus(`Your adventure reached an ending: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
@@ -926,6 +961,130 @@ export default function StoryGame({
       "(prefers-reduced-motion: reduce)"
     ).matches;
     if (!reducedMotion) setCelebrate(true);
+  }
+
+  async function generateRewrite(nodeId: string) {
+    if (
+      !story ||
+      inlineGeneration.status === "pending" ||
+      rewriteGeneration.status === "pending"
+    ) {
+      return;
+    }
+
+    const baseStory = story;
+    const node = baseStory.nodes[nodeId];
+    const activePath = getActivePath(baseStory, nodeId);
+    if (
+      !node ||
+      node.isEnding ||
+      node.choices.some((choice) => choice.childId) ||
+      !activePath
+    ) {
+      return;
+    }
+
+    const runId = ++runIdRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const isCurrent = () =>
+      runIdRef.current === runId &&
+      inMemoryStoryIdRef.current === baseStory.id;
+
+    setStoryStatus("");
+    setNewSceneId(null);
+    setRewriteGeneration({ status: "pending", nodeId });
+
+    try {
+      const response = await fetch("/api/story", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: baseStory.category,
+          operation: "rewrite",
+          answers: baseStory.answers,
+          activePath: activePath.map((scene) => ({
+            text: scene.text,
+            mapLabel: scene.mapLabel,
+            normalizedDecision: scene.incomingDecision,
+            isEnding: scene.isEnding,
+          })),
+        }),
+        signal: controller.signal,
+      });
+      const payload: unknown = await response.json();
+      if (!isCurrent()) return;
+
+      const generated = response.ok
+        ? parseRewriteGenerationResult(payload)
+        : null;
+      if (!generated) {
+        setRewriteGeneration({
+          status: "error",
+          nodeId,
+          message: generationErrorMessage(
+            payload,
+            "Sparkle lost the story thread. Please try rewriting again."
+          ),
+        });
+        return;
+      }
+
+      appendRewrite(baseStory, nodeId, generated);
+    } catch (error) {
+      if (
+        !isCurrent() ||
+        (error instanceof DOMException && error.name === "AbortError")
+      ) {
+        return;
+      }
+      setRewriteGeneration({
+        status: "error",
+        nodeId,
+        message:
+          "Sparkle lost the story thread. Please check your connection and try rewriting again.",
+      });
+    } finally {
+      if (isCurrent()) abortRef.current = null;
+    }
+  }
+
+  function appendRewrite(
+    baseStory: BranchingStory,
+    nodeId: string,
+    generated: RewriteGenerationResult
+  ) {
+    const rewritten = rewriteLeafScene(baseStory, {
+      nodeId,
+      choiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      scene: generated.scene,
+      now: new Date().toISOString(),
+    });
+    if (!rewritten.ok) {
+      setRewriteGeneration({
+        status: "error",
+        nodeId,
+        message:
+          "That scene changed before Sparkle finished. Please try again.",
+      });
+      return;
+    }
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, rewritten.story)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    setStory(rewritten.story);
+    setStorageWarning(storageWarningFor(saveResult));
+    setRewriteGeneration({ status: "idle" });
+    setStoryStatus(`Scene rewritten: ${generated.scene.mapLabel}.`);
+  }
+
+  function retryRewrite() {
+    if (rewriteGeneration.status !== "error") return;
+    void generateRewrite(rewriteGeneration.nodeId);
   }
 
   function chooseSuggestion(choice: StoryChoice) {
@@ -980,6 +1139,7 @@ export default function StoryGame({
     setStory(navigated.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
     setStoryStatus(`Now reading: ${destination.mapLabel}.`);
     setNewSceneId(null);
     setNavigatedSceneId(nodeId);
@@ -1172,6 +1332,17 @@ export default function StoryGame({
       inlineGeneration.kind === "finish"
         ? inlineGeneration.message
         : null;
+    const canRewriteCurrentNode = !currentNode.choices.some(
+      (choice) => choice.childId
+    );
+    const isCurrentNodeRewritePending =
+      rewriteGeneration.status === "pending" &&
+      rewriteGeneration.nodeId === currentNode.id;
+    const currentNodeRewriteError =
+      rewriteGeneration.status === "error" &&
+      rewriteGeneration.nodeId === currentNode.id
+        ? rewriteGeneration.message
+        : null;
 
     return (
       <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
@@ -1321,11 +1492,16 @@ export default function StoryGame({
                   error={inlineError}
                   customChoiceError={customChoiceError}
                   finishError={finishError}
+                  canRewrite={canRewriteCurrentNode}
+                  rewritePending={isCurrentNodeRewritePending}
+                  rewriteError={currentNodeRewriteError}
                   onChoose={chooseSuggestion}
                   onRetry={retryContinuation}
                   onSubmitCustomChoice={submitCustomChoice}
                   onFinish={finishAdventure}
                   onRetryFinish={retryFinish}
+                  onRewrite={() => void generateRewrite(currentNode.id)}
+                  onRetryRewrite={retryRewrite}
                 />
               )}
             </div>

@@ -4,6 +4,7 @@ import {
   linkConclusion,
   linkCustomContinuation,
   linkSuggestedContinuation,
+  rewriteLeafScene,
   storyHasEnding,
   type BranchingStory,
 } from "./branching-story";
@@ -389,6 +390,211 @@ describe("linkConclusion", () => {
     });
 
     expect(linked).toEqual({ ok: false, reason: "parent-not-found" });
+  });
+});
+
+describe("rewriteLeafScene", () => {
+  it("replaces the leaf scene's prose, map label, and suggestions without changing its identity", () => {
+    const story = buildOpeningStory();
+
+    const rewritten = rewriteLeafScene(story, {
+      nodeId: "scene-1",
+      choiceIds: ["choice-5", "choice-6"],
+      scene: {
+        text: "Mina and Pip spotted a shimmering path winding into the woods.",
+        mapLabel: "Shimmering Path",
+        suggestions: ["Follow the shimmer", "Call out to the woods"],
+      },
+      now: "2026-07-22T12:15:00.000Z",
+    });
+
+    expect(rewritten.ok).toBe(true);
+    if (!rewritten.ok) return;
+
+    expect(rewritten.story.nodes["scene-1"]).toEqual({
+      id: "scene-1",
+      parentId: null,
+      text: "Mina and Pip spotted a shimmering path winding into the woods.",
+      mapLabel: "Shimmering Path",
+      incomingDecision: null,
+      isEnding: false,
+      choices: [
+        { id: "choice-5", label: "Follow the shimmer", source: "suggested" },
+        {
+          id: "choice-6",
+          label: "Call out to the woods",
+          source: "suggested",
+        },
+      ],
+    });
+    expect(rewritten.story.title).toBe(story.title);
+    expect(rewritten.story.answers).toEqual(story.answers);
+    expect(rewritten.story.rootNodeId).toBe(story.rootNodeId);
+    expect(rewritten.story.updatedAt).toBe("2026-07-22T12:15:00.000Z");
+  });
+
+  it("preserves the parent link and normalized incoming decision on a non-root leaf", () => {
+    const story = buildOpeningStory();
+    const continued = linkSuggestedContinuation(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-1",
+      childNodeId: "scene-2",
+      childChoiceIds: ["choice-3", "choice-4"],
+      scene: {
+        text: "Mina and Pip stepped through the silver gate into the garden.",
+        mapLabel: "Silver Garden",
+        normalizedDecision: "Open the silver gate",
+        suggestions: ["Look for the fountain", "Follow the path"],
+      },
+      now: "2026-07-22T12:05:00.000Z",
+    });
+    expect(continued.ok).toBe(true);
+    if (!continued.ok) return;
+
+    const rewritten = rewriteLeafScene(continued.story, {
+      nodeId: "scene-2",
+      choiceIds: ["choice-8", "choice-9"],
+      scene: {
+        text: "The garden shimmered as Mina and Pip explored its hidden paths.",
+        mapLabel: "Hidden Paths",
+        suggestions: ["Explore the maze", "Find the fountain"],
+      },
+      now: "2026-07-22T12:16:00.000Z",
+    });
+
+    expect(rewritten.ok).toBe(true);
+    if (!rewritten.ok) return;
+    expect(rewritten.story.nodes["scene-2"]).toMatchObject({
+      id: "scene-2",
+      parentId: "scene-1",
+      incomingDecision: "Open the silver gate",
+    });
+  });
+
+  it("rejects rewriting a node that already has a generated child", () => {
+    const story = buildOpeningStory();
+    const continued = linkSuggestedContinuation(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-1",
+      childNodeId: "scene-2",
+      childChoiceIds: ["choice-3", "choice-4"],
+      scene: {
+        text: "Mina and Pip stepped through the silver gate into the garden.",
+        mapLabel: "Silver Garden",
+        normalizedDecision: "Open the silver gate",
+        suggestions: ["Look for the fountain", "Follow the path"],
+      },
+      now: "2026-07-22T12:05:00.000Z",
+    });
+    expect(continued.ok).toBe(true);
+    if (!continued.ok) return;
+
+    const rewritten = rewriteLeafScene(continued.story, {
+      nodeId: "scene-1",
+      choiceIds: ["choice-8", "choice-9"],
+      scene: {
+        text: "This rewrite should never be applied to an ineligible scene.",
+        mapLabel: "Should Not Happen",
+        suggestions: ["Option A", "Option B"],
+      },
+      now: "2026-07-22T12:16:00.000Z",
+    });
+
+    expect(rewritten).toEqual({ ok: false, reason: "node-has-children" });
+  });
+
+  it("rejects rewriting a node that does not exist", () => {
+    const story = buildOpeningStory();
+    const rewritten = rewriteLeafScene(story, {
+      nodeId: "missing-node",
+      choiceIds: ["choice-8", "choice-9"],
+      scene: {
+        text: "This rewrite should never be applied to a missing scene.",
+        mapLabel: "Should Not Happen",
+        suggestions: ["Option A", "Option B"],
+      },
+      now: "2026-07-22T12:16:00.000Z",
+    });
+
+    expect(rewritten).toEqual({ ok: false, reason: "node-not-found" });
+  });
+
+  it("rejects rewriting an ending scene", () => {
+    const story = buildOpeningStory();
+    const finished = linkConclusion(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+    expect(finished.ok).toBe(true);
+    if (!finished.ok) return;
+
+    const rewritten = rewriteLeafScene(finished.story, {
+      nodeId: "scene-end",
+      choiceIds: ["choice-8", "choice-9"],
+      scene: {
+        text: "This rewrite should never be applied to an ending scene.",
+        mapLabel: "Should Not Happen",
+        suggestions: ["Option A", "Option B"],
+      },
+      now: "2026-07-22T12:16:00.000Z",
+    });
+
+    expect(rewritten).toEqual({ ok: false, reason: "node-is-ending" });
+  });
+
+  it("rejects an invalid scene payload without mutating the tree", () => {
+    const story = buildOpeningStory();
+    const rewritten = rewriteLeafScene(story, {
+      nodeId: "scene-1",
+      choiceIds: ["choice-5", "choice-6"],
+      scene: {
+        text: "Valid text",
+        mapLabel: "Valid Label",
+        suggestions: ["Same idea", "same idea"],
+      },
+      now: "2026-07-22T12:15:00.000Z",
+    });
+
+    expect(rewritten).toEqual({ ok: false, reason: "invalid-scene" });
+  });
+
+  it("rejects a choice identifier that collides with an existing identifier", () => {
+    const story = buildOpeningStory();
+    const rewritten = rewriteLeafScene(story, {
+      nodeId: "scene-1",
+      choiceIds: ["scene-1", "choice-9"],
+      scene: {
+        text: "Mina and Pip spotted a shimmering path winding into the woods.",
+        mapLabel: "Shimmering Path",
+        suggestions: ["Follow the shimmer", "Call out to the woods"],
+      },
+      now: "2026-07-22T12:15:00.000Z",
+    });
+
+    expect(rewritten).toEqual({ ok: false, reason: "identifier-conflict" });
+  });
+
+  it("allows reusing the node's own prior choice identifiers when rewriting", () => {
+    const story = buildOpeningStory();
+    const rewritten = rewriteLeafScene(story, {
+      nodeId: "scene-1",
+      choiceIds: ["choice-1", "choice-2"],
+      scene: {
+        text: "Mina and Pip spotted a shimmering path winding into the woods.",
+        mapLabel: "Shimmering Path",
+        suggestions: ["Follow the shimmer", "Call out to the woods"],
+      },
+      now: "2026-07-22T12:15:00.000Z",
+    });
+
+    expect(rewritten.ok).toBe(true);
   });
 });
 

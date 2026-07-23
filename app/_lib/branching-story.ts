@@ -662,6 +662,100 @@ export function linkConclusion(
   };
 }
 
+type RewriteSceneInput = {
+  text: string;
+  mapLabel: string;
+  suggestions: readonly [string, string];
+};
+
+type RewriteLeafSceneInput = {
+  nodeId: string;
+  choiceIds: readonly [string, string];
+  scene: RewriteSceneInput;
+  now: string;
+};
+
+export type RewriteLeafSceneResult =
+  | { ok: true; story: BranchingStory }
+  | {
+      ok: false;
+      reason:
+        | "node-not-found"
+        | "node-is-ending"
+        | "node-has-children"
+        | "identifier-conflict"
+        | "invalid-scene";
+    };
+
+/**
+ * Replaces a leaf scene's prose, map label, and suggestions in place. The
+ * node's identifier, parent link, and incoming decision are preserved. A
+ * scene is only eligible while it has no generated children, so an ancestor
+ * rewrite can never invalidate descendants that already exist.
+ */
+export function rewriteLeafScene(
+  story: BranchingStory,
+  { nodeId, choiceIds, scene, now }: RewriteLeafSceneInput
+): RewriteLeafSceneResult {
+  const node = story.nodes[nodeId];
+  if (!node) return { ok: false, reason: "node-not-found" };
+  if (node.isEnding) return { ok: false, reason: "node-is-ending" };
+  if (node.choices.some((choice) => choice.childId)) {
+    return { ok: false, reason: "node-has-children" };
+  }
+
+  const existingIds = new Set<string>(Object.keys(story.nodes));
+  for (const existingNode of Object.values(story.nodes)) {
+    for (const choice of existingNode.choices) existingIds.add(choice.id);
+  }
+  // The node's own (unlinked) choice ids are being replaced, so they should
+  // not count as conflicts against the new ids.
+  for (const choice of node.choices) existingIds.delete(choice.id);
+  if (
+    new Set(choiceIds).size !== choiceIds.length ||
+    choiceIds.some((id) => !isNonEmptyString(id) || existingIds.has(id))
+  ) {
+    return { ok: false, reason: "identifier-conflict" };
+  }
+
+  const [firstSuggestion, secondSuggestion] = scene.suggestions;
+  if (
+    !isNonEmptyString(scene.text) ||
+    !isNonEmptyString(scene.mapLabel) ||
+    !isNonEmptyString(firstSuggestion) ||
+    !isNonEmptyString(secondSuggestion) ||
+    firstSuggestion.localeCompare(secondSuggestion, undefined, {
+      sensitivity: "base",
+    }) === 0 ||
+    !isIsoDate(now)
+  ) {
+    return { ok: false, reason: "invalid-scene" };
+  }
+
+  const rewrittenNode: SceneNode = {
+    ...node,
+    text: scene.text,
+    mapLabel: scene.mapLabel,
+    choices: scene.suggestions.map((label, index) => ({
+      id: choiceIds[index],
+      label,
+      source: "suggested" as const,
+    })),
+  };
+
+  return {
+    ok: true,
+    story: {
+      ...story,
+      nodes: {
+        ...story.nodes,
+        [nodeId]: rewrittenNode,
+      },
+      updatedAt: now,
+    },
+  };
+}
+
 /** Returns true when the story contains at least one ending node. */
 export function storyHasEnding(story: BranchingStory): boolean {
   return Object.values(story.nodes).some((node) => node.isEnding);
