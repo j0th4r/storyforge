@@ -1,12 +1,5 @@
 import "server-only";
-import {
-  GoogleGenAI,
-  HarmBlockThreshold,
-  HarmCategory,
-  Type,
-  type Schema,
-  type SafetySetting,
-} from "@google/genai";
+import Groq from "groq-sdk";
 import {
   parseConclusionGenerationResult,
   parseContinuationGenerationResult,
@@ -16,7 +9,10 @@ import {
   type StoryGenerationResult as GeneratedStoryScene,
 } from "../story-generation";
 
-export const GEMINI_MODEL = "gemini-2.5-flash";
+// gpt-oss-120b is one of the few Groq models supporting `strict: true`
+// structured outputs, which guarantees the response matches the schema below
+// via constrained decoding. That keeps the strict parsers downstream honest.
+export const GROQ_MODEL = "openai/gpt-oss-120b";
 export const TIMEOUT_MS = 15_000;
 
 export type StoryGenerationFailure = {
@@ -35,125 +31,101 @@ export type StoryGenerationResult =
   | { ok: true; result: GeneratedStoryScene }
   | StoryGenerationFailure;
 
-const openingSchema: Schema = {
-  type: Type.OBJECT,
+// Groq strict structured outputs require every property to appear in
+// `required` and `additionalProperties: false` on each object, so genuinely
+// optional fields are modelled as nullable unions instead. Count constraints
+// like minItems fall outside the supported schema subset, so the exact-two
+// rule lives in the description and is enforced by the parsers in
+// story-generation.ts.
+type JsonSchema = Record<string, unknown>;
+
+const describedString = (description: string): JsonSchema => ({
+  type: "string",
+  description,
+});
+
+const suggestionsSchema: JsonSchema = {
+  type: "array",
+  description:
+    "Exactly two distinct next decisions for the hero, each a short action",
+  items: { type: "string" },
+};
+
+const nullable = (schema: JsonSchema): JsonSchema => ({
+  anyOf: [schema, { type: "null" }],
+});
+
+const openingSchema: JsonSchema = {
+  type: "object",
   properties: {
-    title: {
-      type: Type.STRING,
-      description: "A stable storybook title for the complete branching story",
-    },
-    text: {
-      type: Type.STRING,
-      description: "The opening scene, between 90 and 140 words",
-    },
-    mapLabel: {
-      type: Type.STRING,
-      description: "A concise label of no more than eight words",
-    },
-    suggestions: {
-      type: Type.ARRAY,
-      description: "Exactly two distinct next decisions for the hero",
-      items: { type: Type.STRING },
-      minItems: "2",
-      maxItems: "2",
-    },
+    title: describedString(
+      "A stable storybook title for the complete branching story"
+    ),
+    text: describedString("The opening scene, between 90 and 140 words"),
+    mapLabel: describedString("A concise label of no more than eight words"),
+    suggestions: suggestionsSchema,
   },
   required: ["title", "text", "mapLabel", "suggestions"],
-  propertyOrdering: ["title", "text", "mapLabel", "suggestions"],
+  additionalProperties: false,
 };
 
-const continuationSchema: Schema = {
-  type: Type.OBJECT,
+const continuationSchema: JsonSchema = {
+  type: "object",
   properties: {
     unsafe: {
-      type: Type.BOOLEAN,
+      type: "boolean",
       description:
-        "True only if the creator's decision cannot be safely continued and every other field should be ignored. False otherwise.",
+        "True only if the creator's decision cannot be safely continued, in which case every other field must be null. False otherwise.",
     },
-    text: {
-      type: Type.STRING,
-      description: "One continuation scene, between 90 and 140 words",
-    },
-    mapLabel: {
-      type: Type.STRING,
-      description: "A concise label of no more than eight words",
-    },
-    normalizedDecision: {
-      type: Type.STRING,
-      description:
-        "A short, child-safe label that restates the selected decision",
-    },
-    suggestions: {
-      type: Type.ARRAY,
-      description: "Exactly two distinct next decisions for the hero",
-      items: { type: Type.STRING },
-      minItems: "2",
-      maxItems: "2",
-    },
+    text: nullable(
+      describedString("One continuation scene, between 90 and 140 words")
+    ),
+    mapLabel: nullable(
+      describedString("A concise label of no more than eight words")
+    ),
+    normalizedDecision: nullable(
+      describedString(
+        "A short, child-safe label that restates the selected decision"
+      )
+    ),
+    suggestions: nullable(suggestionsSchema),
   },
-  required: ["unsafe"],
-  propertyOrdering: [
-    "unsafe",
-    "text",
-    "mapLabel",
-    "normalizedDecision",
-    "suggestions",
-  ],
+  required: ["unsafe", "text", "mapLabel", "normalizedDecision", "suggestions"],
+  additionalProperties: false,
 };
 
-const rewriteSchema: Schema = {
-  type: Type.OBJECT,
+const rewriteSchema: JsonSchema = {
+  type: "object",
   properties: {
-    text: {
-      type: Type.STRING,
-      description: "The replacement scene, between 90 and 140 words",
-    },
-    mapLabel: {
-      type: Type.STRING,
-      description: "A concise label of no more than eight words",
-    },
-    suggestions: {
-      type: Type.ARRAY,
-      description: "Exactly two distinct next decisions for the hero",
-      items: { type: Type.STRING },
-      minItems: "2",
-      maxItems: "2",
-    },
+    text: describedString("The replacement scene, between 90 and 140 words"),
+    mapLabel: describedString("A concise label of no more than eight words"),
+    suggestions: suggestionsSchema,
   },
   required: ["text", "mapLabel", "suggestions"],
-  propertyOrdering: ["text", "mapLabel", "suggestions"],
+  additionalProperties: false,
 };
 
-const conclusionSchema: Schema = {
-  type: Type.OBJECT,
+const conclusionSchema: JsonSchema = {
+  type: "object",
   properties: {
-    text: {
-      type: Type.STRING,
-      description: "The concluding scene, between 90 and 140 words",
-    },
-    mapLabel: {
-      type: Type.STRING,
-      description: "A concise label of no more than eight words",
-    },
-    normalizedDecision: {
-      type: Type.STRING,
-      description:
-        "A short, child-safe label that restates the decision to finish the adventure",
-    },
+    text: describedString("The concluding scene, between 90 and 140 words"),
+    mapLabel: describedString("A concise label of no more than eight words"),
+    normalizedDecision: describedString(
+      "A short, child-safe label that restates the decision to finish the adventure"
+    ),
   },
   required: ["text", "mapLabel", "normalizedDecision"],
-  propertyOrdering: ["text", "mapLabel", "normalizedDecision"],
+  additionalProperties: false,
 };
 
-const safetySettings: SafetySetting[] = [
-  HarmCategory.HARM_CATEGORY_HARASSMENT,
-  HarmCategory.HARM_CATEGORY_HATE_SPEECH,
-  HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
-  HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
-].map((category) => ({
-  category,
-  threshold: HarmBlockThreshold.BLOCK_LOW_AND_ABOVE,
-}));
+// Groq has no provider-side safety filter equivalent to Gemini's
+// safetySettings/promptFeedback, so child-safety rests entirely on the
+// instructions in each prompt plus the `unsafe` flag the model returns for
+// creator-typed decisions. A model refusal surfaces as an empty/blank
+// completion, which is mapped to the same "safety" failure the UI already
+// handles.
+const SAFETY_SYSTEM_PROMPT =
+  "You are Sparkle, a warm and playful dragon who writes safe interactive stories for young children. You never produce violence, cruelty, romance, adult themes, dangerous instructions, hateful content, or horror. Mild storybook suspense is acceptable. You always reply with a single JSON object matching the requested schema and nothing else.";
 
 const answerLabels: Record<string, string> = {
   name: "The child's name",
@@ -170,6 +142,22 @@ const answerLabels: Record<string, string> = {
   quality: "Their best quality",
 };
 
+// A skippable question the child declined arrives as an empty string, so the
+// blank is labelled inline rather than passed through as "" and left for the
+// model to interpret.
+function buildAnswerLines(answers: Record<string, string>): string {
+  return Object.entries(answerLabels)
+    .map(([id, label]) => {
+      const answer = answers[id]?.trim() ?? "";
+      return `- ${label}: ${
+        answer.length === 0
+          ? "(left blank - invent something fitting and age-appropriate)"
+          : JSON.stringify(answer)
+      }`;
+    })
+    .join("\n");
+}
+
 function describeReadingLevel(age: number): string {
   if (age <= 5) {
     return "Use very familiar words, short sentences, and clear repetition.";
@@ -184,12 +172,7 @@ function describeReadingLevel(age: number): string {
 }
 
 function buildOpeningPrompt(answers: Record<string, string>): string {
-  const answerLines = Object.entries(answerLabels)
-    .map(
-      ([id, label]) =>
-        `- ${label}: ${JSON.stringify(answers[id]?.trim() ?? "")}`
-    )
-    .join("\n");
+  const answerLines = buildAnswerLines(answers);
   const age = Number(answers.age);
 
   return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Write only the opening scene of a brand-new adventure set in a magical kingdom.
@@ -199,7 +182,8 @@ ${answerLines}
 
 Opening requirements:
 - Write 90 to 140 words.
-- Establish ${answers.name} as the ${answers.heroType}, introduce ${answers.sidekick} as the sidekick, and end with a clear call to adventure.
+- Establish ${answers.name} as the hero and end with a clear call to adventure.
+- Some answers above may be blank because the child chose to skip them. For any blank answer, invent something fitting and age-appropriate yourself (a hero type, a sidekick name, a favorite thing) rather than leaving a gap in the story.
 - Use a few other questionnaire details naturally, but do not force every answer into this first scene.
 - ${describeReadingLevel(age)}
 - Keep the story strictly child-safe: no violence, cruelty, romance, adult themes, dangerous instructions, or horror. Mild storybook suspense is acceptable.
@@ -214,12 +198,7 @@ Opening requirements:
 function buildContinuationPrompt(
   request: Extract<StoryGenerationRequest, { operation: "continuation" }>
 ): string {
-  const answerLines = Object.entries(answerLabels)
-    .map(
-      ([id, label]) =>
-        `- ${label}: ${JSON.stringify(request.answers[id]?.trim() ?? "")}`
-    )
-    .join("\n");
+  const answerLines = buildAnswerLines(request.answers);
   const pathLines = request.activePath
     .map(
       (scene, index) => `Scene ${index + 1}: ${JSON.stringify(scene.text)}
@@ -272,12 +251,7 @@ Continuation requirements:
 function buildConclusionPrompt(
   request: Extract<StoryGenerationRequest, { operation: "conclusion" }>
 ): string {
-  const answerLines = Object.entries(answerLabels)
-    .map(
-      ([id, label]) =>
-        `- ${label}: ${JSON.stringify(request.answers[id]?.trim() ?? "")}`
-    )
-    .join("\n");
+  const answerLines = buildAnswerLines(request.answers);
   const pathLines = request.activePath
     .map(
       (scene, index) => `Scene ${index + 1}: ${JSON.stringify(scene.text)}
@@ -314,12 +288,7 @@ Conclusion requirements:
 function buildRewritePrompt(
   request: Extract<StoryGenerationRequest, { operation: "rewrite" }>
 ): string {
-  const answerLines = Object.entries(answerLabels)
-    .map(
-      ([id, label]) =>
-        `- ${label}: ${JSON.stringify(request.answers[id]?.trim() ?? "")}`
-    )
-    .join("\n");
+  const answerLines = buildAnswerLines(request.answers);
   const ancestorScenes = request.activePath.slice(0, -1);
   const sceneToReplace = request.activePath[request.activePath.length - 1];
   const ancestorLines = ancestorScenes
@@ -443,44 +412,52 @@ export async function generateStoryScene(
     return { ok: false, reason: "unsupported-operation" };
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     return { ok: false, reason: "missing-key" };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const groq = new Groq({ apiKey });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  let text: string | undefined;
+  let text: string | null | undefined;
   try {
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents:
-        request.operation === "opening"
-          ? buildOpeningPrompt(request.answers)
-          : request.operation === "conclusion"
-            ? buildConclusionPrompt(request)
-            : request.operation === "rewrite"
-              ? buildRewritePrompt(request)
-              : buildContinuationPrompt(request),
-      config: {
-        responseMimeType: "application/json",
-        responseSchema:
-          request.operation === "opening"
-            ? openingSchema
-            : request.operation === "conclusion"
-              ? conclusionSchema
-              : request.operation === "rewrite"
-                ? rewriteSchema
-                : continuationSchema,
-        safetySettings,
-        abortSignal: controller.signal,
+    const completion = await groq.chat.completions.create(
+      {
+        model: GROQ_MODEL,
+        messages: [
+          { role: "system", content: SAFETY_SYSTEM_PROMPT },
+          {
+            role: "user",
+            content:
+              request.operation === "opening"
+                ? buildOpeningPrompt(request.answers)
+                : request.operation === "conclusion"
+                  ? buildConclusionPrompt(request)
+                  : request.operation === "rewrite"
+                    ? buildRewritePrompt(request)
+                    : buildContinuationPrompt(request),
+          },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: `story_${request.operation}`,
+            strict: true,
+            schema:
+              request.operation === "opening"
+                ? openingSchema
+                : request.operation === "conclusion"
+                  ? conclusionSchema
+                  : request.operation === "rewrite"
+                    ? rewriteSchema
+                    : continuationSchema,
+          },
+        },
       },
-    });
-    if (response.promptFeedback?.blockReason) {
-      return { ok: false, reason: "safety" };
-    }
-    text = response.text;
+      { signal: controller.signal }
+    );
+    text = completion.choices[0]?.message?.content;
   } catch {
     return {
       ok: false,
@@ -490,7 +467,10 @@ export async function generateStoryScene(
     clearTimeout(timer);
   }
 
-  if (!text) {
+  // An empty completion is how a refusal reaches us without a provider-side
+  // block reason, so it is treated as a safety stop rather than a transport
+  // fault.
+  if (!text || text.trim().length === 0) {
     return { ok: false, reason: "safety" };
   }
 

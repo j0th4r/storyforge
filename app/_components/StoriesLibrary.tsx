@@ -152,7 +152,7 @@ function StoryRow({
             onChange={(event) =>
               setMode({ kind: "renaming", value: event.target.value })
             }
-            className="mt-2 w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-950 outline-none focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)]"
+            className="mt-2 w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-950 outline-none focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
           />
           <div className="mt-3 flex flex-wrap gap-2">
             <button

@@ -3,12 +3,12 @@
 import { useMemo } from "react";
 
 const COLORS = [
-  "#fbbf24", // amber-400
+  "#fbbf24", // sparkle-gold
+  "#fcd34d", // sparkle-gold-light
   "#818cf8", // indigo-400
-  "#c084fc", // purple-400
-  "#34d399", // emerald-400
   "#38bdf8", // sky-400
-  "#f472b6", // pink-400
+  "#34d399", // emerald-400
+  "#fb7185", // rose-400
 ];
 
 function seededValue(seed: number): number {

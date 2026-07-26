@@ -124,19 +124,29 @@ export default function StoryChoices({
         {choices.map((choice) => {
           const isDisabled =
             busy || (!choice.childId && !canGenerateContinuation);
+          // Gold marks the primary "decide now" moment: a fresh, ungenerated
+          // choice. A choice that already has a scene is a secondary revisit
+          // (the same action Story Paths offers), so it stays on the quiet
+          // indigo treatment. This also keeps gold from doubling up with the
+          // "Finish this adventure" exception when a path is near its limit.
+          const isPrimaryAction = !choice.childId && !isDisabled;
           return (
             <li key={choice.id} className="min-w-0">
               <button
                 type="button"
                 onClick={() => onChoose(choice)}
                 disabled={isDisabled}
-                className="h-full w-full rounded-lg border-2 border-indigo-200 bg-white px-5 py-4 text-center text-lg font-bold text-indigo-900 shadow-sm transition enabled:hover:-translate-y-0.5 enabled:hover:border-indigo-400 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                className={`h-full w-full rounded-lg border-2 px-5 py-4 text-center text-lg font-bold shadow-sm transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
+                  isPrimaryAction
+                    ? "border-amber-400 bg-white text-indigo-950 enabled:hover:bg-amber-50"
+                    : "border-indigo-200 bg-white text-indigo-900 enabled:hover:border-indigo-400"
+                }`}
               >
                 <span className="[overflow-wrap:anywhere]">
                   {choice.label}
                 </span>
                 {choice.childId && (
-                  <span className="mt-1 block text-sm font-semibold text-indigo-500">
+                  <span className="mt-1 block text-sm font-semibold text-indigo-600">
                     Open this path again
                   </span>
                 )}
@@ -190,7 +200,7 @@ export default function StoryChoices({
               aria-describedby={customHintId}
               onChange={(event) => setCustomValue(event.target.value)}
               placeholder="e.g., Sneak past the sleepy dragon"
-              className="mt-2 w-full resize-none rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-base text-indigo-950 outline-none transition focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] disabled:opacity-60"
+              className="mt-2 w-full resize-none rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-base text-indigo-950 outline-none transition focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:opacity-60"
             />
             <p
               id={customHintId}
@@ -204,7 +214,11 @@ export default function StoryChoices({
               <button
                 type="submit"
                 disabled={!canSubmitCustom}
-                className="rounded-full bg-amber-400 px-6 py-3 font-bold text-indigo-950 shadow-sm transition enabled:hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+                // Not gold: the two suggested choice cards above already carry
+                // the primary action for this decision, and both stay visible
+                // and clickable while this form is open. The One Gold Rule
+                // allows only one "do this" color on screen at a time.
+                className="rounded-full bg-indigo-700 px-6 py-3 font-bold text-white shadow-sm transition enabled:hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
               >
                 Use this idea
               </button>
@@ -236,16 +250,16 @@ export default function StoryChoices({
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap justify-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
           onClick={onFinish}
           disabled={busy || !canGenerateEnding}
           aria-disabled={!canGenerateEnding}
-          className={`rounded-full border-2 px-6 py-3 font-bold transition disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
+          className={`rounded-full px-6 py-3 font-bold transition disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
             !canGenerateContinuation && canGenerateEnding
-              ? "border-amber-400 bg-amber-400 text-indigo-950 shadow-sm enabled:hover:bg-amber-300"
-              : "border-indigo-200 text-indigo-700 enabled:hover:border-indigo-400 enabled:hover:bg-white"
+              ? "border-2 border-amber-400 bg-amber-400 text-indigo-950 shadow-sm enabled:hover:bg-amber-300"
+              : "text-slate-600 enabled:hover:bg-slate-100"
           }`}
         >
           Finish this adventure
@@ -256,7 +270,7 @@ export default function StoryChoices({
             onClick={onRewrite}
             disabled={busy || !canGenerateContinuation}
             aria-disabled={!canGenerateContinuation}
-            className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            className="rounded-full px-6 py-3 font-bold text-slate-600 transition enabled:hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
           >
             Rewrite this scene
           </button>

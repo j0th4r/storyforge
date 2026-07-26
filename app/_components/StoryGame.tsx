@@ -157,6 +157,30 @@ function StoryText({
   );
 }
 
+function newId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  // Fallback for browsers/origins without a secure context (e.g. plain-http
+  // LAN access on a shared tablet), where crypto.randomUUID is unavailable.
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0"));
+  return [
+    hex.slice(0, 4).join(""),
+    hex.slice(4, 6).join(""),
+    hex.slice(6, 8).join(""),
+    hex.slice(8, 10).join(""),
+    hex.slice(10, 16).join(""),
+  ].join("-");
+}
+
 function getStorage(): Storage | null {
   try {
     return window.localStorage;
@@ -215,7 +239,6 @@ function PendingScene({
 }) {
   return (
     <article
-      aria-live="polite"
       aria-busy="true"
       className="mt-8 overflow-hidden rounded-lg border-2 border-indigo-200 bg-white shadow-md"
     >
@@ -270,10 +293,13 @@ export default function StoryGame({
   const category = getCategory(slug)!;
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [phase, setPhase] = useState<Phase>(() => {
-    if (initialStoryId !== undefined) return "restoring";
-    return isLibraryFull(getStorage()) ? "library-full" : "questions";
-  });
+  // Starts on "questions" (or "restoring" for a saved-story link) so the
+  // server-rendered tree and the first client render always match. Whether
+  // the library is actually full can only be known after mount, since it
+  // depends on localStorage; see the effect below.
+  const [phase, setPhase] = useState<Phase>(() =>
+    initialStoryId !== undefined ? "restoring" : "questions"
+  );
   const [story, setStory] = useState<BranchingStory | null>(null);
   const [writingMessage, setWritingMessage] = useState(0);
   const [generationError, setGenerationError] = useState("");
@@ -283,23 +309,54 @@ export default function StoryGame({
     useState<InlineGenerationState>({ status: "idle" });
   const [rewriteGeneration, setRewriteGeneration] =
     useState<RewriteGenerationState>({ status: "idle" });
-  const [storyStatus, setStoryStatus] = useState("");
+  // `key` is bumped on every announcement, including repeats of the same
+  // text, so the sr-only live region always changes and screen readers
+  // re-announce even when two consecutive messages happen to read the same.
+  const [storyStatus, setStoryStatusState] = useState<{
+    text: string;
+    key: number;
+  }>({ text: "", key: 0 });
   const [newSceneId, setNewSceneId] = useState<string | null>(null);
   const [navigatedSceneId, setNavigatedSceneId] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(false);
+  // Label of the path most recently removed via Story Paths, while it can
+  // still be brought back with "Bring it back".
+  const [removedPathLabel, setRemovedPathLabel] = useState<string | null>(
+    null
+  );
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const inMemoryStoryIdRef = useRef<string | null>(null);
-  const recoveryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const phaseHeadingRef = useRef<HTMLHeadingElement>(null);
   const newSceneRef = useRef<HTMLElement>(null);
   const navigatedSceneRef = useRef<HTMLElement>(null);
+  // Snapshot of the story tree just before the last path removal, held only
+  // in memory. The tree is a plain object, so undo is just restoring this.
+  const preRemovalStoryRef = useRef<BranchingStory | null>(null);
 
   const questions = category.questions;
   const question = questions[step];
   const currentAnswer = answers[question?.id] ?? "";
   const canContinue = currentAnswer.trim().length > 0;
 
+  function announce(text: string) {
+    setStoryStatusState((current) => ({ text, key: current.key + 1 }));
+  }
+
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (initialStoryId !== undefined) return;
+    // Deferred like the story-restoration effect below: reading localStorage
+    // during the commit itself would trigger cascading renders in the same
+    // pass. Only ever needed once, right after mount; resetToQuestions
+    // re-checks this itself when the child starts a new story.
+    const id = window.setTimeout(() => {
+      if (isLibraryFull(getStorage())) setPhase("library-full");
+    }, 0);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!celebrate) return;
@@ -316,8 +373,14 @@ export default function StoryGame({
   }, [phase]);
 
   useEffect(() => {
-    if (phase === "recovery") {
-      recoveryHeadingRef.current?.focus();
+    if (
+      phase === "restoring" ||
+      phase === "writing" ||
+      phase === "generation-error" ||
+      phase === "recovery" ||
+      phase === "library-full"
+    ) {
+      phaseHeadingRef.current?.focus();
     }
   }, [phase]);
 
@@ -397,7 +460,7 @@ export default function StoryGame({
       setAnswers({ ...result.story.answers });
       setInlineGeneration({ status: "idle" });
       setRewriteGeneration({ status: "idle" });
-      setStoryStatus("");
+      announce("");
       setNewSceneId(null);
       setNavigatedSceneId(null);
       setPhase("story");
@@ -419,12 +482,14 @@ export default function StoryGame({
     setRecoveryMessage("");
     setInlineGeneration({ status: "idle" });
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus("");
+    announce("");
     setNewSceneId(null);
     setNavigatedSceneId(null);
     router.replace(`/play/${slug}`, { scroll: false });
     window.scrollTo({ top: 0 });
     setPhase(isLibraryFull(getStorage()) ? "library-full" : "questions");
+    preRemovalStoryRef.current = null;
+    setRemovedPathLabel(null);
   }
 
   function returnToQuestions() {
@@ -434,7 +499,7 @@ export default function StoryGame({
     setGenerationError("");
     setInlineGeneration({ status: "idle" });
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus("");
+    announce("");
     setNewSceneId(null);
     setNavigatedSceneId(null);
     setPhase("questions");
@@ -442,19 +507,23 @@ export default function StoryGame({
     window.scrollTo({ top: 0 });
   }
 
-  function normalizedAnswers(): Record<string, string> {
+  function normalizedAnswers(
+    source: Record<string, string> = answers
+  ): Record<string, string> {
     return Object.fromEntries(
-      questions.map((item) => [item.id, answers[item.id]?.trim() ?? ""])
+      questions.map((item) => [item.id, source[item.id]?.trim() ?? ""])
     );
   }
 
-  async function generateOpening() {
+  async function generateOpening(
+    submittedAnswers: Record<string, string> = answers
+  ) {
     if (isLibraryFull(getStorage())) {
       setPhase("library-full");
       return;
     }
 
-    const lockedAnswers = normalizedAnswers();
+    const lockedAnswers = normalizedAnswers(submittedAnswers);
     const runId = ++runIdRef.current;
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -508,7 +577,7 @@ export default function StoryGame({
       setStorageWarning(storageWarningFor(saveResult));
       setInlineGeneration({ status: "idle" });
       setRewriteGeneration({ status: "idle" });
-      setStoryStatus("Your opening scene is ready.");
+      announce("Your opening scene is ready.");
       setNewSceneId(null);
       setNavigatedSceneId(null);
       setPhase("story");
@@ -540,9 +609,9 @@ export default function StoryGame({
   ): BranchingStory {
     const now = new Date().toISOString();
     return createOpeningStory({
-      storyId: crypto.randomUUID(),
-      rootNodeId: crypto.randomUUID(),
-      choiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      storyId: newId(),
+      rootNodeId: newId(),
+      choiceIds: [newId(), newId()],
       category: slug,
       title: generated.title,
       answers: lockedAnswers,
@@ -598,7 +667,7 @@ export default function StoryGame({
       choiceLabel: choice.label,
     };
 
-    setStoryStatus("");
+    announce(`Sparkle is writing the next scene after: ${choice.label}.`);
     setNewSceneId(null);
     setInlineGeneration({ status: "pending", kind: "suggested", ...requestState });
 
@@ -671,12 +740,12 @@ export default function StoryGame({
       choiceLabel: string;
     }
   ) {
-    const childNodeId = crypto.randomUUID();
+    const childNodeId = newId();
     const linked = linkSuggestedContinuation(baseStory, {
       parentNodeId: requestState.parentNodeId,
       choiceId: requestState.choiceId,
       childNodeId,
-      childChoiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      childChoiceIds: [newId(), newId()],
       scene: generated.scene,
       now: new Date().toISOString(),
     });
@@ -700,7 +769,7 @@ export default function StoryGame({
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus(`New scene added: ${generated.scene.mapLabel}.`);
+    announce(`New scene added: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
   }
@@ -741,14 +810,14 @@ export default function StoryGame({
     const isCurrent = () =>
       runIdRef.current === runId &&
       inMemoryStoryIdRef.current === baseStory.id;
-    const choiceId = crypto.randomUUID();
+    const choiceId = newId();
     const requestState = {
       parentNodeId,
       choiceId,
       choiceLabel: label,
     };
 
-    setStoryStatus("");
+    announce(`Sparkle is writing the next scene after your idea: ${label}.`);
     setNewSceneId(null);
     setInlineGeneration({ status: "pending", kind: "custom", ...requestState });
 
@@ -824,12 +893,12 @@ export default function StoryGame({
       choiceLabel: string;
     }
   ) {
-    const childNodeId = crypto.randomUUID();
+    const childNodeId = newId();
     const linked = linkCustomContinuation(baseStory, {
       parentNodeId: requestState.parentNodeId,
       choiceId: requestState.choiceId,
       childNodeId,
-      childChoiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      childChoiceIds: [newId(), newId()],
       scene: generated.scene,
       now: new Date().toISOString(),
     });
@@ -854,7 +923,7 @@ export default function StoryGame({
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus(`New scene added: ${generated.scene.mapLabel}.`);
+    announce(`New scene added: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
   }
@@ -890,14 +959,14 @@ export default function StoryGame({
     const isCurrent = () =>
       runIdRef.current === runId &&
       inMemoryStoryIdRef.current === baseStory.id;
-    const choiceId = crypto.randomUUID();
+    const choiceId = newId();
     const requestState = {
       parentNodeId,
       choiceId,
       choiceLabel: "Finish this adventure",
     };
 
-    setStoryStatus("");
+    announce("Sparkle is writing the ending.");
     setNewSceneId(null);
     setInlineGeneration({ status: "pending", kind: "finish", ...requestState });
 
@@ -966,7 +1035,7 @@ export default function StoryGame({
       choiceLabel: string;
     }
   ) {
-    const childNodeId = crypto.randomUUID();
+    const childNodeId = newId();
     const linked = linkConclusion(baseStory, {
       parentNodeId: requestState.parentNodeId,
       choiceId: requestState.choiceId,
@@ -994,7 +1063,7 @@ export default function StoryGame({
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus(`Your adventure reached an ending: ${generated.scene.mapLabel}.`);
+    announce(`Your adventure reached an ending: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
     const reducedMotion = window.matchMedia(
@@ -1034,7 +1103,7 @@ export default function StoryGame({
       runIdRef.current === runId &&
       inMemoryStoryIdRef.current === baseStory.id;
 
-    setStoryStatus("");
+    announce("Sparkle is rewriting this scene.");
     setNewSceneId(null);
     setRewriteGeneration({ status: "pending", nodeId });
 
@@ -1099,7 +1168,7 @@ export default function StoryGame({
   ) {
     const rewritten = rewriteLeafScene(baseStory, {
       nodeId,
-      choiceIds: [crypto.randomUUID(), crypto.randomUUID()],
+      choiceIds: [newId(), newId()],
       scene: generated.scene,
       now: new Date().toISOString(),
     });
@@ -1121,7 +1190,7 @@ export default function StoryGame({
     setStory(rewritten.story);
     setStorageWarning(storageWarningFor(saveResult));
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus(`Scene rewritten: ${generated.scene.mapLabel}.`);
+    announce(`Scene rewritten: ${generated.scene.mapLabel}.`);
   }
 
   function retryRewrite() {
@@ -1135,7 +1204,7 @@ export default function StoryGame({
     abortRef.current?.abort();
     abortRef.current = null;
     setInlineGeneration({ status: "idle" });
-    setStoryStatus("Generation cancelled. You can choose again.");
+    announce("Generation cancelled. You can choose again.");
   }
 
   function cancelRewrite() {
@@ -1144,7 +1213,7 @@ export default function StoryGame({
     abortRef.current?.abort();
     abortRef.current = null;
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus("Rewrite cancelled. The original scene is unchanged.");
+    announce("Rewrite cancelled. The original scene is unchanged.");
   }
 
   function chooseSuggestion(choice: StoryChoice) {
@@ -1174,11 +1243,12 @@ export default function StoryGame({
     void generateConclusion(story.currentNodeId);
   }
 
-  function deleteStoryBranch(nodeId: string) {
+  function removeStoryPath(nodeId: string) {
     if (!story) return;
 
-    const deleted = deleteBranch(story, nodeId, new Date().toISOString());
-    if (!deleted.ok) return;
+    const removedLabel = story.nodes[nodeId]?.mapLabel;
+    const removed = deleteBranch(story, nodeId, new Date().toISOString());
+    if (!removed.ok) return;
 
     runIdRef.current++;
     abortRef.current?.abort();
@@ -1186,26 +1256,48 @@ export default function StoryGame({
 
     const storage = getStorage();
     const saveResult = storage
-      ? replaceStory(storage, deleted.story)
+      ? replaceStory(storage, removed.story)
       : ({ ok: false, reason: "write-failed" } as const);
 
-    const destination = deleted.story.nodes[deleted.story.currentNodeId];
+    const destination = removed.story.nodes[removed.story.currentNodeId];
 
-    setStory(deleted.story);
+    // Hold the pre-removal snapshot so the child can bring the path straight
+    // back; the story tree is a plain object, so restoring is just swapping
+    // state and storage back to it. Cleared on the next remove/restore/nav.
+    preRemovalStoryRef.current = story;
+    setRemovedPathLabel(removedLabel ?? null);
+    setStory(removed.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus(
-      deleted.story.currentNodeId !== story.currentNodeId
-        ? `Branch deleted. Now reading: ${destination?.mapLabel ?? ""}.`
-        : "Branch deleted."
+    announce(
+      removed.story.currentNodeId !== story.currentNodeId
+        ? `Path removed. Now reading: ${destination?.mapLabel ?? ""}.`
+        : "Path removed."
     );
     setNewSceneId(null);
     setNavigatedSceneId(
-      deleted.story.currentNodeId !== story.currentNodeId
-        ? deleted.story.currentNodeId
+      removed.story.currentNodeId !== story.currentNodeId
+        ? removed.story.currentNodeId
         : null
     );
+  }
+
+  function restoreStoryPath() {
+    const previous = preRemovalStoryRef.current;
+    if (!previous) return;
+
+    preRemovalStoryRef.current = null;
+    setRemovedPathLabel(null);
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, previous)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    setStory(previous);
+    setStorageWarning(storageWarningFor(saveResult));
+    announce("Path restored.");
   }
 
   function navigateStory(nodeId: string) {
@@ -1216,7 +1308,7 @@ export default function StoryGame({
     const navigated = navigateToNode(story, nodeId, new Date().toISOString());
     if (!navigated.ok) {
       if (navigated.reason === "already-current") {
-        setStoryStatus(`You are at ${destination.mapLabel}.`);
+        announce(`You are at ${destination.mapLabel}.`);
       }
       return;
     }
@@ -1234,9 +1326,13 @@ export default function StoryGame({
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
     setRewriteGeneration({ status: "idle" });
-    setStoryStatus(`Now reading: ${destination.mapLabel}.`);
+    announce(`Now reading: ${destination.mapLabel}.`);
     setNewSceneId(null);
     setNavigatedSceneId(nodeId);
+    // Undo only makes sense against the story as it was right after the
+    // removal; once the child navigates elsewhere, drop the offer.
+    preRemovalStoryRef.current = null;
+    setRemovedPathLabel(null);
   }
 
   function retryContinuation() {
@@ -1270,10 +1366,26 @@ export default function StoryGame({
     }
   }
 
+  function skipQuestion() {
+    if (!question.skippable) return;
+    // Leave the answer blank; normalizedAnswers already defaults a missing
+    // answer to "", and the generator is instructed to invent something
+    // fitting for any blank field rather than leaving a gap in the story.
+    // Pass the updated answers explicitly to generateOpening rather than
+    // relying on setAnswers to land before this render's closure reads it.
+    const withSkip = { ...answers, [question.id]: "" };
+    setAnswers(withSkip);
+    if (step === questions.length - 1) {
+      void generateOpening(withSkip);
+    } else {
+      setStep((current) => current + 1);
+    }
+  }
+
   if (phase === "restoring") {
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12">
-        <main className="text-center" aria-live="polite" aria-busy="true">
+        <main className="text-center">
           <Image
             src="/illustrations/mascot.svg"
             alt=""
@@ -1281,8 +1393,15 @@ export default function StoryGame({
             height={104}
             className="sf-float mx-auto"
           />
-          <p className="mt-6 font-display text-2xl font-bold text-indigo-950">
+          <h1
+            ref={phaseHeadingRef}
+            tabIndex={-1}
+            className="mt-6 font-display text-2xl font-bold text-indigo-950 outline-none"
+          >
             Opening your saved story...
+          </h1>
+          <p aria-live="polite" aria-busy="true" className="sr-only">
+            Opening your saved story.
           </p>
         </main>
       </div>
@@ -1292,19 +1411,25 @@ export default function StoryGame({
   if (phase === "writing") {
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12">
-        <main className="text-center" aria-live="polite" aria-busy="true">
+        <main className="text-center">
           <Image
             src="/illustrations/mascot.svg"
-            alt="Sparkle the dragon"
+            alt=""
             width={120}
             height={120}
             className="sf-float mx-auto"
           />
-          <p
-            key={writingMessage}
-            className="sf-pop-in mt-6 font-display text-2xl font-bold text-indigo-950"
+          <h1
+            ref={phaseHeadingRef}
+            tabIndex={-1}
+            className="mt-6 font-display text-2xl font-bold text-indigo-950 outline-none"
           >
-            {writingMessages[writingMessage]}
+            <span key={writingMessage} className="sf-pop-in inline-block">
+              {writingMessages[writingMessage]}
+            </span>
+          </h1>
+          <p aria-live="polite" aria-busy="true" className="sr-only">
+            Sparkle is writing your story.
           </p>
           <div aria-hidden="true" className="mt-6 flex justify-center gap-2">
             {writingMessages.map((_, index) => (
@@ -1327,12 +1452,16 @@ export default function StoryGame({
         <main className="w-full max-w-lg text-center">
           <Image
             src="/illustrations/mascot.svg"
-            alt="Sparkle the dragon"
+            alt=""
             width={104}
             height={104}
             className="mx-auto"
           />
-          <h1 className="mt-5 font-display text-3xl font-bold text-indigo-950">
+          <h1
+            ref={phaseHeadingRef}
+            tabIndex={-1}
+            className="mt-5 font-display text-3xl font-bold text-indigo-950 outline-none"
+          >
             The story page needs another try
           </h1>
           <p role="alert" className="mt-3 text-lg text-slate-600">
@@ -1365,13 +1494,13 @@ export default function StoryGame({
         <main className="w-full max-w-lg text-center">
           <Image
             src="/illustrations/mascot.svg"
-            alt="Sparkle the dragon"
+            alt=""
             width={104}
             height={104}
             className="mx-auto"
           />
           <h1
-            ref={recoveryHeadingRef}
+            ref={phaseHeadingRef}
             tabIndex={-1}
             className="mt-5 font-display text-3xl font-bold text-indigo-950 outline-none"
           >
@@ -1404,12 +1533,16 @@ export default function StoryGame({
         <main className="w-full max-w-lg text-center">
           <Image
             src="/illustrations/mascot.svg"
-            alt="Sparkle the dragon"
+            alt=""
             width={104}
             height={104}
             className="mx-auto"
           />
-          <h1 className="mt-5 font-display text-3xl font-bold text-indigo-950">
+          <h1
+            ref={phaseHeadingRef}
+            tabIndex={-1}
+            className="mt-5 font-display text-3xl font-bold text-indigo-950 outline-none"
+          >
             My Stories is full
           </h1>
           <p role="alert" className="mt-3 text-lg text-slate-600">
@@ -1486,7 +1619,7 @@ export default function StoryGame({
         {celebrate && <Confetti />}
         <main className="mx-auto w-full max-w-6xl">
           <p aria-live="polite" className="sr-only">
-            {storyStatus}
+            <span key={storyStatus.key}>{storyStatus.text}</span>
           </p>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
@@ -1513,13 +1646,13 @@ export default function StoryGame({
             </p>
           )}
 
-          <p className="mt-8 text-center font-display text-base font-bold uppercase text-indigo-500">
-            {category.emoji} {category.title}
+          <p className="mt-8 text-center font-display text-base font-bold uppercase text-indigo-600">
+            <span aria-hidden="true">{category.emoji}</span> {category.title}
           </p>
           <h1 className="mt-2 [overflow-wrap:anywhere] text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
             {story.title}
           </h1>
-          <p className="mt-3 text-center text-slate-500">
+          <p className="mt-3 text-center text-slate-600">
             A story starring {story.answers.name}
           </p>
 
@@ -1586,7 +1719,7 @@ export default function StoryGame({
                           <div className="mb-4 flex flex-wrap items-center gap-3">
                             <h2
                               id={headingId}
-                              className="font-display text-sm font-bold uppercase text-indigo-500"
+                              className="font-display text-sm font-bold uppercase text-indigo-600"
                             >
                               {scene.mapLabel}
                             </h2>
@@ -1652,8 +1785,10 @@ export default function StoryGame({
 
             <StoryPaths
               story={story}
+              removedPathLabel={removedPathLabel}
               onNavigate={navigateStory}
-              onDeleteBranch={deleteStoryBranch}
+              onRemovePath={removeStoryPath}
+              onRestorePath={restoreStoryPath}
             />
           </div>
         </main>
@@ -1679,7 +1814,7 @@ export default function StoryGame({
             <h1 className="font-display text-2xl font-bold text-indigo-950">
               {category.title}
             </h1>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-600">
               Question {step + 1} of {questions.length}
             </p>
           </div>
@@ -1691,6 +1826,7 @@ export default function StoryGame({
           aria-valuemin={1}
           aria-valuemax={questions.length}
           aria-valuenow={step + 1}
+          aria-valuetext={`Question ${step + 1} of ${questions.length}`}
           className="mt-4 h-3 w-full overflow-hidden rounded-full bg-white shadow-inner"
         >
           <div
@@ -1704,7 +1840,7 @@ export default function StoryGame({
         <div className="mt-8 flex items-end gap-3">
           <Image
             src="/illustrations/mascot.svg"
-            alt="Sparkle the dragon"
+            alt=""
             width={72}
             height={72}
             className="sf-float hidden shrink-0 sm:block"
@@ -1731,6 +1867,44 @@ export default function StoryGame({
             >
               {question.prompt}
             </label>
+
+            {question.chips && question.chips.length > 0 && (
+              <div
+                role="group"
+                aria-label={`Quick answers for: ${question.prompt}`}
+                className="mt-3 flex flex-wrap gap-2"
+              >
+                {question.chips.map((chip) => {
+                  const isSelected = currentAnswer === chip;
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        setAnswers((current) => ({
+                          ...current,
+                          [question.id]: chip,
+                        }))
+                      }
+                      className={`rounded-full border-2 px-4 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
+                        isSelected
+                          ? "border-amber-400 bg-amber-50 text-indigo-950"
+                          : "border-indigo-200 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50"
+                      }`}
+                    >
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {question.chips && question.chips.length > 0 && (
+              <p className="mt-3 text-sm font-semibold text-slate-600">
+                Or type your own:
+              </p>
+            )}
             <input
               id="answer"
               type={question.type ?? "text"}
@@ -1747,25 +1921,36 @@ export default function StoryGame({
                 }))
               }
               placeholder={question.placeholder}
-              className="mt-4 w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-lg text-indigo-950 outline-none transition-[border-color,box-shadow,transform] duration-200 ease-out placeholder:text-slate-400 focus:scale-[1.01] focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)]"
+              className="mt-2 w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-lg text-indigo-950 outline-none transition-[border-color,box-shadow,transform] duration-200 ease-out placeholder:text-slate-600 focus:scale-[1.01] focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             />
           </div>
-          <div className="mt-6 flex items-center justify-between gap-3">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => setStep((current) => Math.max(0, current - 1))}
               disabled={step === 0}
-              className="rounded-full px-5 py-2 font-bold text-slate-500 transition-colors enabled:hover:bg-slate-100 enabled:active:scale-95 disabled:opacity-40"
+              className="rounded-full px-5 py-2 font-bold text-slate-600 transition-colors enabled:hover:bg-slate-100 enabled:active:scale-95 disabled:opacity-40"
             >
               Back
             </button>
-            <button
-              type="submit"
-              disabled={!canContinue}
-              className="rounded-full bg-amber-400 px-6 py-3 text-base font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out enabled:hover:-translate-y-0.5 enabled:hover:bg-amber-300 enabled:hover:shadow-lg enabled:active:translate-y-0 enabled:active:scale-95 disabled:opacity-40 sm:px-8 sm:text-lg"
-            >
-              {step === questions.length - 1 ? "Make my story!" : "Next"}
-            </button>
+            <div className="flex items-center gap-3">
+              {question.skippable && (
+                <button
+                  type="button"
+                  onClick={skipQuestion}
+                  className="rounded-full px-5 py-2 font-bold text-slate-600 transition-colors hover:bg-slate-100 active:scale-95"
+                >
+                  Sparkle will pick one
+                </button>
+              )}
+              <button
+                type="submit"
+                disabled={!canContinue}
+                className="rounded-full bg-amber-400 px-6 py-3 text-base font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out enabled:hover:-translate-y-0.5 enabled:hover:bg-amber-300 enabled:hover:shadow-lg enabled:active:translate-y-0 enabled:active:scale-95 disabled:opacity-40 sm:px-8 sm:text-lg"
+              >
+                {step === questions.length - 1 ? "Make my story!" : "Next"}
+              </button>
+            </div>
           </div>
         </form>
       </main>

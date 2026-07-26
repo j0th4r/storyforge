@@ -3,6 +3,18 @@ export type Question = {
   prompt: string;
   placeholder: string;
   type?: "text" | "number";
+  /**
+   * Tappable example answers shown as chips above the text field, so a child
+   * who cannot yet spell can still answer. Tapping one fills the field; the
+   * field itself stays open for a typed answer instead.
+   */
+  chips?: string[];
+  /**
+   * Whether this question can be left blank via "Sparkle will pick one".
+   * `name` and `age` are never skippable; every other question is, so the
+   * questionnaire cannot block a pre-fluent reader from reaching the story.
+   */
+  skippable?: boolean;
 };
 
 export type StoryPart =
@@ -57,51 +69,71 @@ export const categories: Category[] = [
         id: "heroType",
         prompt: "What type of hero are you in this story?",
         placeholder: "e.g., knight, wizard, princess, dragon rider",
+        chips: ["Knight", "Wizard", "Princess", "Dragon Rider"],
+        skippable: true,
       },
       {
         id: "sidekick",
         prompt: "What's the name of your trusty sidekick?",
         placeholder: "e.g., Sir Fluffington, Luna, Sparky",
+        chips: ["Sir Fluffington", "Luna", "Sparky", "Buttons"],
+        skippable: true,
       },
       {
         id: "animal",
         prompt: "What's your favorite animal?",
         placeholder: "e.g., dragon, dolphin, owl",
+        chips: ["Dragon", "Dolphin", "Owl", "Unicorn"],
+        skippable: true,
       },
       {
         id: "color",
         prompt: "What's your favorite color?",
         placeholder: "e.g., sparkly blue, golden",
+        chips: ["Sparkly Blue", "Golden", "Purple", "Rainbow"],
+        skippable: true,
       },
       {
         id: "power",
         prompt: "What special power or skill do you have?",
         placeholder: "e.g., casting spells, talking to dragons, invisibility",
+        chips: ["Casting Spells", "Talking to Dragons", "Invisibility", "Super Speed"],
+        skippable: true,
       },
       {
         id: "food",
         prompt: "What's your favorite food?",
         placeholder: "e.g., pizza, cupcakes, tacos",
+        chips: ["Pizza", "Cupcakes", "Tacos", "Ice Cream"],
+        skippable: true,
       },
       {
         id: "fear",
         prompt: "What's one thing that scares you?",
         placeholder: "e.g., spiders, darkness, loud noises",
+        chips: ["Spiders", "Darkness", "Loud Noises", "Thunderstorms"],
+        skippable: true,
       },
       {
         id: "dreamPlace",
         prompt: "What's your dream place to visit?",
         placeholder: "e.g., crystal castle, enchanted garden, floating island",
+        chips: ["Crystal Castle", "Enchanted Garden", "Floating Island", "Candy Kingdom"],
+        skippable: true,
       },
       {
         id: "item",
         prompt: "What special item do you carry with you?",
         placeholder: "e.g., magic wand, enchanted sword, glowing amulet",
+        chips: ["Magic Wand", "Enchanted Sword", "Glowing Amulet", "Invisibility Cloak"],
+        skippable: true,
       },
       {
         id: "quality",
         prompt: "What's your best quality? (What makes you special?)",
         placeholder: "e.g., kindness, bravery, creativity, humor",
+        chips: ["Kindness", "Bravery", "Creativity", "Humor"],
+        skippable: true,
       },
     ],
     storyTitle: (a) => `${a.name} and the Quest for the ${a.dreamPlace}`,
