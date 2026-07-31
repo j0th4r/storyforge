@@ -200,7 +200,9 @@ function storageWarningFor(result: SaveStoryResult): string | null {
   if (result.reason === "limit-reached") {
     return "This story is open, but it could not be saved because My Stories is full.";
   }
-  return "This story is open, but recent changes may not survive a refresh.";
+  // The generic "changes may not survive a refresh" warning is intentionally
+  // hidden — it reads as scary/confusing to the kids using the app.
+  return null;
 }
 
 function generationErrorMessage(payload: unknown, fallback: string): string {
