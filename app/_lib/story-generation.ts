@@ -134,8 +134,7 @@ export function countWords(text: string): number {
 
 function parseAnswers(
   value: unknown,
-  requiredAnswerIds: readonly string[],
-  optionalAnswerIds: readonly string[] = []
+  requiredAnswerIds: readonly string[]
 ): Record<string, string> | null {
   if (!isRecord(value)) return null;
 
@@ -147,18 +146,10 @@ function parseAnswers(
     return null;
   }
 
-  // Questions marked skippable in the category may arrive blank, because
-  // "Sparkle will pick one" deliberately submits an empty answer and the
-  // generator invents that detail instead. Every other answer must be filled.
-  const optional = new Set(optionalAnswerIds);
+  // Every questionnaire answer must be filled in; the questionnaire no longer
+  // lets a child leave a field blank, so a missing answer is a malformed request.
   const answers: Record<string, string> = {};
   for (const id of requiredAnswerIds) {
-    if (optional.has(id)) {
-      const blankable = normalizeBoundedString(value[id], 0, 160);
-      if (blankable === null) return null;
-      answers[id] = blankable;
-      continue;
-    }
     const answer = normalizeBoundedString(value[id], 1, 160);
     if (!answer) return null;
     answers[id] = answer;
@@ -210,8 +201,7 @@ function parseStoryPath(value: unknown): StoryPathScene[] | null {
 
 export function parseStoryGenerationRequest(
   value: unknown,
-  requiredAnswerIds: readonly string[],
-  optionalAnswerIds: readonly string[] = []
+  requiredAnswerIds: readonly string[]
 ): StoryGenerationRequest | null {
   if (
     !isRecord(value) ||
@@ -225,11 +215,7 @@ export function parseStoryGenerationRequest(
     return null;
   }
 
-  const answers = parseAnswers(
-    value.answers,
-    requiredAnswerIds,
-    optionalAnswerIds
-  );
+  const answers = parseAnswers(value.answers, requiredAnswerIds);
   if (!answers) return null;
 
   const category = value.category.trim();

@@ -142,9 +142,10 @@ const answerLabels: Record<string, string> = {
   quality: "Their best quality",
 };
 
-// A skippable question the child declined arrives as an empty string, so the
-// blank is labelled inline rather than passed through as "" and left for the
-// model to interpret.
+// `answerLabels` spans every field any category might ask. A category whose
+// questionnaire covers only a subset leaves the rest absent from `answers`, so
+// those ids are labelled "(left blank...)" for the model to invent. Fields the
+// child was actually asked are always filled — the questionnaire requires them.
 function buildAnswerLines(answers: Record<string, string>): string {
   return Object.entries(answerLabels)
     .map(([id, label]) => {

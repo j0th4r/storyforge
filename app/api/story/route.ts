@@ -69,10 +69,7 @@ export async function POST(request: Request) {
   const parsed = category
     ? parseStoryGenerationRequest(
         body,
-        category.questions.map((question) => question.id),
-        category.questions
-          .filter((question) => question.skippable)
-          .map((question) => question.id)
+        category.questions.map((question) => question.id)
       )
     : null;
 

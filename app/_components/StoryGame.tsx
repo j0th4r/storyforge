@@ -39,7 +39,6 @@ import {
   type OpeningGenerationResult,
   type RewriteGenerationResult,
 } from "../_lib/story-generation";
-import { getStoryIllustration } from "../_lib/story-illustrations";
 import Confetti from "./Confetti";
 import StoryChoices from "./StoryChoices";
 import StoryPaths from "./StoryPaths";
@@ -1368,22 +1367,6 @@ export default function StoryGame({
     }
   }
 
-  function skipQuestion() {
-    if (!question.skippable) return;
-    // Leave the answer blank; normalizedAnswers already defaults a missing
-    // answer to "", and the generator is instructed to invent something
-    // fitting for any blank field rather than leaving a gap in the story.
-    // Pass the updated answers explicitly to generateOpening rather than
-    // relying on setAnswers to land before this render's closure reads it.
-    const withSkip = { ...answers, [question.id]: "" };
-    setAnswers(withSkip);
-    if (step === questions.length - 1) {
-      void generateOpening(withSkip);
-    } else {
-      setStep((current) => current + 1);
-    }
-  }
-
   if (phase === "restoring") {
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12">
@@ -1661,16 +1644,7 @@ export default function StoryGame({
           <div className="mt-9 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="min-w-0">
               <div className="space-y-8">
-                {path.map((scene, index) => {
-                  const illustration = getStoryIllustration(
-                    category,
-                    scene.isEnding
-                      ? "ending"
-                      : index === 0
-                        ? "opening"
-                        : "intermediate",
-                    index
-                  );
+                {path.map((scene) => {
                   const headingId = `scene-heading-${scene.id}`;
 
                   return (
@@ -1707,16 +1681,6 @@ export default function StoryGame({
                         aria-labelledby={headingId}
                         className="scroll-mt-24 overflow-hidden rounded-lg bg-white shadow-md outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-700"
                       >
-                        <div className="flex justify-center bg-sky-50 p-5 sm:p-7">
-                          <Image
-                            src={illustration.src}
-                            alt={illustration.alt}
-                            width={560}
-                            height={320}
-                            priority={index === 0}
-                            className="h-auto max-h-72 w-auto max-w-full"
-                          />
-                        </div>
                         <div className="p-6 sm:p-9">
                           <div className="mb-4 flex flex-wrap items-center gap-3">
                             <h2
@@ -1936,15 +1900,6 @@ export default function StoryGame({
               Back
             </button>
             <div className="flex items-center gap-3">
-              {question.skippable && (
-                <button
-                  type="button"
-                  onClick={skipQuestion}
-                  className="rounded-full px-5 py-2 font-bold text-slate-600 transition-colors hover:bg-slate-100 active:scale-95"
-                >
-                  Sparkle will pick one
-                </button>
-              )}
               <button
                 type="submit"
                 disabled={!canContinue}
