@@ -332,6 +332,21 @@ export default function StoryBook({
     requestFocus("instant", revealsLeft ? "left" : "right");
   }
 
+  // The displayed page and the adventure's position can diverge only by
+  // turning back through already-read pages: nothing else moves the book off
+  // the current scene. Comparing scene ids, rather than tracking a separate
+  // "browsing" flag, means this can never drift out of sync with the pages
+  // actually on screen.
+  const isBrowsingBack = spread.right.scene.id !== story.currentNodeId;
+  const currentSceneLabel = story.nodes[story.currentNodeId]?.mapLabel ?? "";
+
+  function returnToCurrentPage() {
+    const index = findPageIndex(pages, story.currentNodeId);
+    if (index === null) return;
+    setDisplayedPageIndex(index);
+    requestFocus("instant", "right");
+  }
+
   return (
     <section aria-label={`${story.title}, storybook`}>
       {/* Only the displayed page(s) are rendered, so pages that are not on
@@ -363,6 +378,30 @@ export default function StoryBook({
           pageRef={rightPageRef}
         />
       </div>
+
+      {isBrowsingBack && (
+        // A tinted status card, not a second sheet of paper — Paper stays
+        // the book's alone (DESIGN.md, The White Page Rule). Plain sky
+        // tokens rather than `role="status"`: the container holds an
+        // interactive control, and this codebase's other announcements
+        // (`storyStatus` in StoryGame) use a decoupled live region instead
+        // of marking visible, focusable content as a status live region.
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-sky-200 bg-sky-50 px-5 py-3">
+          <p className="font-story italic text-story-ink">
+            <span aria-hidden="true">❧ </span>
+            Sparkle whispers: you&rsquo;re looking back through pages already
+            read. Your adventure is waiting at{" "}
+            <strong className="not-italic">{currentSceneLabel}</strong>.
+          </p>
+          <button
+            type="button"
+            onClick={returnToCurrentPage}
+            className="shrink-0 rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+          >
+            Return to your page
+          </button>
+        </div>
+      )}
 
       <div className="mt-5 flex items-center justify-between gap-3">
         <PageTurnButton
