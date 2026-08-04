@@ -210,12 +210,12 @@ A single centered column, widened only where the branching map needs a shelf.
 
 - **Containers**: `max-w-xl` (36rem) for the questionnaire, `max-w-5xl` (64rem) for the home page, `max-w-6xl` (72rem) for the story reader, `max-w-lg` (32rem) for recovery and error screens. Horizontal padding is 16px, rising to 24px at `sm`.
 - **Story reader grid**: one column on mobile and tablet; at `lg` it becomes `minmax(0,1fr) 20rem` with the reading column first and the Story Paths shelf on the right. The shelf is `order-first` in source so a mobile reader meets the map before the story, and it becomes `sticky top-6` once it has its own column.
-- **Rhythm**: scenes are separated by 32px (`space-y-8`). Within a scene, the illustration mat is 20-28px of padding and the prose block is 24-36px. Section spacing on the home page and choice block moves in 16/20/32/36px steps.
+- **Rhythm**: the two pages of a spread are separated by 16px, rising to 24px at `sm`, and the page turn controls sit 16px below them. Within a page, the prose block is 24-36px of padding. Section spacing on the home page and choice block moves in 16/20/32/36px steps.
 - **Breakpoints**: `sm` 640px (typography step-up, two-column grids, Sparkle appears beside the questionnaire) and `lg` 1024px (map gains its own sticky column and stops being a disclosure toggle).
 - **Density**: low, and intentionally so. Choice cards go two-up at `sm` and never denser. Tap targets stay at 44px or larger.
 
 ### Named Rules
-**The One Column Story Rule.** The reading path is always a single vertical column, newest scene at the bottom. Branching is expressed in the map, never by splitting the reading surface.
+**The One Sequence Story Rule.** The reading surface is a book: a two-page spread holding two consecutive scenes of one path, the scene read before on the left and the scene being read on the right. Branching is expressed in the map, never by putting two branches in front of the child at once.
 
 **The Map Is A Shelf Rule.** Story Paths is a compact reference panel with 6px radii and small type. It never competes with the story for visual weight, and it collapses behind a "Show paths" toggle below `lg`.
 
@@ -317,7 +317,7 @@ Sparkle's 72px mascot, gently floating, beside an Indigo Tint speech bubble with
 - **Don't** tint a card background for decoration; tints are reserved for status (sky, mint, rose, amber).
 - **Don't** set story prose in Baloo 2, or a heading in Nunito.
 - **Don't** tighten story line height or drop prose below 1.125rem to fit more on screen.
-- **Don't** split the reading column into parallel branches; the path is always one vertical sequence.
+- **Don't** put two branches in front of the child at once; the two pages of a spread are always consecutive scenes of one path.
 - **Don't** introduce a new accent hue. The palette is one gold plus indigo structure plus four semantic tints.
 - **Don't** add an infinite or attention-grabbing animation outside the sanctioned set (Sparkle's float, the progress shimmer, hover sparkles, pending dots).
 - **Don't** hide a disabled control; dim it and keep it in place so the layout never jumps.

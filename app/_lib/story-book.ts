@@ -1,0 +1,103 @@
+import {
+  getActivePath,
+  type BranchingStory,
+  type SceneNode,
+} from "./branching-story";
+
+/**
+ * One page of the book. A scene is hard-validated at 90-140 words and a path
+ * caps at 12 scenes, so a page always holds exactly one whole scene: no text
+ * measurement, no splitting, no clipping.
+ */
+export type BookPage = {
+  /** Zero-based position in the book, counting from the opening scene. */
+  index: number;
+  scene: SceneNode;
+};
+
+/**
+ * The two pages on display. `right` is the book's reading position — the page
+ * the child turned to — and `left` is the scene read just before it, empty
+ * only on the opening page.
+ */
+export type BookSpread = {
+  left: BookPage | null;
+  right: BookPage;
+  pageCount: number;
+  canTurnBack: boolean;
+  canTurnForward: boolean;
+};
+
+export type PageTurn = "previous" | "next";
+
+/**
+ * Derives the book's page sequence from the adventure's active path: the
+ * opening scene first, the scene at `nodeId` last. Returns null when the path
+ * cannot be resolved, which is the same condition `getActivePath` reports.
+ */
+export function getBookPages(
+  story: BranchingStory,
+  nodeId = story.currentNodeId
+): BookPage[] | null {
+  const path = getActivePath(story, nodeId);
+  if (!path) return null;
+  return path.map((scene, index) => ({ index, scene }));
+}
+
+/**
+ * Resolves the spread for a displayed page. The displayed page is settled into
+ * range first, so a page index left over from a book that has since changed
+ * shape can never produce a blank or broken spread. Returns null only for a
+ * book with no pages at all.
+ */
+export function resolveSpread(
+  pages: readonly BookPage[],
+  displayedPageIndex: number
+): BookSpread | null {
+  if (pages.length === 0) return null;
+
+  const index = clampPageIndex(pages, displayedPageIndex);
+  return {
+    left: index > 0 ? pages[index - 1] : null,
+    right: pages[index],
+    pageCount: pages.length,
+    canTurnBack: index > 0,
+    canTurnForward: index < pages.length - 1,
+  };
+}
+
+/**
+ * Steps one page in either direction, clamping at both ends of the book. The
+ * incoming page index is clamped first, so stepping from a stale position
+ * lands next to where the book actually settled.
+ */
+export function turnPage(
+  pages: readonly BookPage[],
+  displayedPageIndex: number,
+  turn: PageTurn
+): number {
+  if (pages.length === 0) return 0;
+
+  const index = clampPageIndex(pages, displayedPageIndex);
+  return clampPageIndex(pages, turn === "next" ? index + 1 : index - 1);
+}
+
+/** The page a scene sits on, or null when it is not in this book. */
+export function findPageIndex(
+  pages: readonly BookPage[],
+  sceneId: string
+): number | null {
+  const page = pages.find((candidate) => candidate.scene.id === sceneId);
+  return page ? page.index : null;
+}
+
+function clampPageIndex(
+  pages: readonly BookPage[],
+  displayedPageIndex: number
+): number {
+  if (!Number.isFinite(displayedPageIndex)) return 0;
+  return Math.min(
+    Math.max(Math.trunc(displayedPageIndex), 0),
+    pages.length - 1
+  );
+}

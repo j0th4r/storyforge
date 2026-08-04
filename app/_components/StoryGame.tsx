@@ -20,7 +20,6 @@ import {
   type StoryChoice,
 } from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
-import { highlightAnswers } from "../_lib/highlight";
 import {
   loadStory,
   readStoryLibrary,
@@ -40,6 +39,7 @@ import {
   type RewriteGenerationResult,
 } from "../_lib/story-generation";
 import Confetti from "./Confetti";
+import StoryBook from "./StoryBook";
 import StoryChoices from "./StoryChoices";
 import StoryPaths from "./StoryPaths";
 
@@ -129,32 +129,6 @@ const writingMessages = [
   "Waking up the friendly dragons...",
   "Almost ready for story time...",
 ];
-
-function StoryText({
-  text,
-  answers,
-}: {
-  text: string;
-  answers: Readonly<Record<string, string>>;
-}) {
-  const segments = highlightAnswers(text, answers);
-  return (
-    <p className="whitespace-pre-line text-lg leading-9 text-slate-800 sm:text-xl">
-      {segments.map((segment, index) =>
-        segment.highlight ? (
-          <mark
-            key={index}
-            className="rounded-md bg-amber-100 px-1 font-bold text-amber-700"
-          >
-            {segment.text}
-          </mark>
-        ) : (
-          <span key={index}>{segment.text}</span>
-        )
-      )}
-    </p>
-  );
-}
 
 function newId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -329,8 +303,6 @@ export default function StoryGame({
   const abortRef = useRef<AbortController | null>(null);
   const inMemoryStoryIdRef = useRef<string | null>(null);
   const phaseHeadingRef = useRef<HTMLHeadingElement>(null);
-  const newSceneRef = useRef<HTMLElement>(null);
-  const navigatedSceneRef = useRef<HTMLElement>(null);
   // Snapshot of the story tree just before the last path removal, held only
   // in memory. The tree is a plain object, so undo is just restoring this.
   const preRemovalStoryRef = useRef<BranchingStory | null>(null);
@@ -384,38 +356,6 @@ export default function StoryGame({
       phaseHeadingRef.current?.focus();
     }
   }, [phase]);
-
-  useEffect(() => {
-    if (!newSceneId || story?.currentNodeId !== newSceneId) return;
-
-    const id = window.requestAnimationFrame(() => {
-      const target = newSceneRef.current;
-      if (!target) return;
-      const reducedMotion = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-      target.scrollIntoView({
-        behavior: reducedMotion ? "auto" : "smooth",
-        block: "start",
-      });
-      target.focus({ preventScroll: true });
-      setNewSceneId(null);
-    });
-    return () => window.cancelAnimationFrame(id);
-  }, [newSceneId, story?.currentNodeId]);
-
-  useEffect(() => {
-    if (!navigatedSceneId || story?.currentNodeId !== navigatedSceneId) return;
-
-    const id = window.requestAnimationFrame(() => {
-      const target = navigatedSceneRef.current;
-      if (!target) return;
-      target.scrollIntoView({ behavior: "auto", block: "start" });
-      target.focus({ preventScroll: true });
-      setNavigatedSceneId(null);
-    });
-    return () => window.cancelAnimationFrame(id);
-  }, [navigatedSceneId, story?.currentNodeId]);
 
   useEffect(() => {
     if (initialStoryId === undefined) {
@@ -1643,68 +1583,12 @@ export default function StoryGame({
 
           <div className="mt-9 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="min-w-0">
-              <div className="space-y-8">
-                {path.map((scene) => {
-                  const headingId = `scene-heading-${scene.id}`;
-
-                  return (
-                    <div key={scene.id}>
-                      {scene.incomingDecision && (
-                        <div className="mb-4 flex items-center gap-3 px-2">
-                          <span
-                            aria-hidden="true"
-                            className="h-px flex-1 bg-indigo-200"
-                          />
-                          <p className="max-w-[80%] [overflow-wrap:anywhere] text-center text-sm font-bold text-indigo-700">
-                            You chose: {scene.incomingDecision}
-                          </p>
-                          <span
-                            aria-hidden="true"
-                            className="h-px flex-1 bg-indigo-200"
-                          />
-                        </div>
-                      )}
-                      <article
-                        ref={
-                          scene.id === newSceneId
-                            ? newSceneRef
-                            : scene.id === navigatedSceneId
-                              ? navigatedSceneRef
-                              : undefined
-                        }
-                        tabIndex={
-                          scene.id === newSceneId ||
-                          scene.id === navigatedSceneId
-                            ? -1
-                            : undefined
-                        }
-                        aria-labelledby={headingId}
-                        className="scroll-mt-24 overflow-hidden rounded-lg bg-white shadow-md outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-700"
-                      >
-                        <div className="p-6 sm:p-9">
-                          <div className="mb-4 flex flex-wrap items-center gap-3">
-                            <h2
-                              id={headingId}
-                              className="font-display text-sm font-bold uppercase text-indigo-600"
-                            >
-                              {scene.mapLabel}
-                            </h2>
-                            {scene.isEnding && (
-                              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold uppercase text-emerald-700">
-                                The End
-                              </span>
-                            )}
-                          </div>
-                          <StoryText
-                            text={scene.text}
-                            answers={story.answers}
-                          />
-                        </div>
-                      </article>
-                    </div>
-                  );
-                })}
-              </div>
+              <StoryBook
+                key={story.id}
+                story={story}
+                newSceneId={newSceneId}
+                navigatedSceneId={navigatedSceneId}
+              />
 
               {pending && (
                 <PendingScene
