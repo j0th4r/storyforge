@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Baloo_2, Nunito } from "next/font/google";
+import { Baloo_2, Lora, Nunito } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
 import "./globals.css";
@@ -11,6 +11,13 @@ const baloo = Baloo_2({
 
 const nunito = Nunito({
   variable: "--font-nunito",
+  subsets: ["latin"],
+});
+
+// The book's voice: a warm humanist serif for prose set on paper. It speaks
+// only inside the storybook — Baloo 2 and Nunito still carry the app itself.
+const lora = Lora({
+  variable: "--font-lora",
   subsets: ["latin"],
 });
 
@@ -28,7 +35,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${baloo.variable} ${nunito.variable} h-full antialiased`}
+      className={`${baloo.variable} ${nunito.variable} ${lora.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <nav className="sf-drop-in sticky top-0 z-40 border-b border-indigo-100 bg-white/80 backdrop-blur">

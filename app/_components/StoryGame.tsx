@@ -1540,7 +1540,7 @@ export default function StoryGame({
             : null;
 
     return (
-      <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
+      <div className="sf-reading-canvas flex-1 px-4 py-10 sm:px-6 sm:py-12">
         {celebrate && <Confetti />}
         <main className="mx-auto w-full max-w-6xl">
           <p aria-live="polite" className="sr-only">
@@ -1577,7 +1577,7 @@ export default function StoryGame({
           <h1 className="mt-2 [overflow-wrap:anywhere] text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
             {story.title}
           </h1>
-          <p className="mt-3 text-center text-slate-600">
+          <p className="mt-3 text-center font-semibold text-story-sepia">
             A story starring {story.answers.name}
           </p>
 

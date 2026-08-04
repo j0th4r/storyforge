@@ -12,28 +12,58 @@ import {
   type PageTurn,
 } from "../_lib/story-book";
 
+/**
+ * Story prose as it sits on the page: warm serif, storybook size, with the
+ * child's own answers still marked in it — the highlight is the app's single
+ * most important piece of feedback and survives the move onto paper.
+ *
+ * The opening scene takes a decorated first letter. It is split out of the
+ * first segment rather than left to `::first-letter`, because that letter is
+ * very often the child's own name and so sits inside a highlight: the letter
+ * has to grow while staying inline, and so under the amber wash.
+ */
 function StoryText({
   text,
   answers,
+  raisedInitial,
 }: {
   text: string;
   answers: Readonly<Record<string, string>>;
+  raisedInitial: boolean;
 }) {
   const segments = highlightAnswers(text, answers);
+  // Only an actual letter is worth enlarging: a scene that happens to open on
+  // punctuation or whitespace keeps its plain first line.
+  const firstCharacter = segments[0]?.text.slice(0, 1) ?? "";
+  const openingLetter =
+    raisedInitial && /\p{L}/u.test(firstCharacter) ? firstCharacter : "";
+
   return (
-    <p className="whitespace-pre-line text-lg leading-9 text-slate-800 sm:text-xl">
-      {segments.map((segment, index) =>
-        segment.highlight ? (
+    <p className="font-story whitespace-pre-line text-lg leading-9 text-story-ink sm:text-xl sm:leading-10">
+      {segments.map((segment, index) => {
+        const carriesInitial = index === 0 && openingLetter !== "";
+        const remainder = carriesInitial
+          ? segment.text.slice(1)
+          : segment.text;
+        const initial = carriesInitial ? (
+          <span className="sf-dropcap">{openingLetter}</span>
+        ) : null;
+
+        return segment.highlight ? (
           <mark
             key={index}
-            className="rounded-md bg-amber-100 px-1 font-bold text-amber-700"
+            className="rounded-md bg-amber-200/80 px-1 font-semibold text-amber-900"
           >
-            {segment.text}
+            {initial}
+            {remainder}
           </mark>
         ) : (
-          <span key={index}>{segment.text}</span>
-        )
-      )}
+          <span key={index}>
+            {initial}
+            {remainder}
+          </span>
+        );
+      })}
     </p>
   );
 }
@@ -57,31 +87,88 @@ function SpreadPage({
       ref={pageRef}
       tabIndex={-1}
       aria-labelledby={headingId}
-      className="h-full scroll-mt-24 rounded-lg bg-white p-6 shadow-md outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-700 sm:p-9"
+      className="h-full scroll-mt-24 rounded-lg p-6 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:p-9"
     >
       {scene.incomingDecision && (
-        <div className="mb-4 flex items-center gap-3">
-          <span aria-hidden="true" className="h-px flex-1 bg-indigo-200" />
-          <p className="max-w-[80%] [overflow-wrap:anywhere] text-center text-sm font-bold text-indigo-700">
-            You chose: {scene.incomingDecision}
-          </p>
-          <span aria-hidden="true" className="h-px flex-1 bg-indigo-200" />
-        </div>
+        <p className="mb-3 [overflow-wrap:anywhere] text-center font-story text-sm italic text-story-sepia">
+          <span aria-hidden="true">❧ </span>
+          You chose: {scene.incomingDecision}
+        </p>
       )}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="mb-5 flex items-center gap-3">
+        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
         <h2
           id={headingId}
-          className="font-display text-sm font-bold uppercase text-indigo-600"
+          className="font-display text-sm font-bold uppercase tracking-[0.18em] text-story-sepia"
         >
           {scene.mapLabel}
         </h2>
-        {scene.isEnding && (
-          <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold uppercase text-emerald-700">
-            The End
-          </span>
-        )}
+        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
       </div>
-      <StoryText text={scene.text} answers={answers} />
+      <StoryText
+        text={scene.text}
+        answers={answers}
+        raisedInitial={page.index === 0}
+      />
+      {scene.isEnding && (
+        <p className="mt-7 text-center font-story text-xl italic text-story-sepia">
+          <span aria-hidden="true" className="block text-base">
+            ❦
+          </span>
+          The End
+        </p>
+      )}
+    </article>
+  );
+}
+
+function PageTurnButton({
+  label,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="rounded-full border-2 border-story-rule px-5 py-2 font-bold text-story-sepia transition enabled:hover:border-story-sepia enabled:hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+    >
+      {label}
+    </button>
+  );
+}
+
+/**
+ * The left page of the opening spread. There is no scene before the first one,
+ * so rather than leave the page blank the book opens the way a book does:
+ * with its title and who it stars.
+ */
+function TitlePage({ title, starring }: { title: string; starring?: string }) {
+  return (
+    <article
+      aria-label="Title page"
+      className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center sm:p-9"
+    >
+      <p className="font-display text-xs font-bold uppercase tracking-[0.3em] text-story-sepia">
+        A Storybook
+      </p>
+      <span aria-hidden="true" className="h-px w-16 bg-story-rule" />
+      <h2 className="[overflow-wrap:anywhere] font-story text-2xl font-semibold text-story-ink sm:text-3xl">
+        {title}
+      </h2>
+      {starring && (
+        <p className="[overflow-wrap:anywhere] font-story text-base italic text-story-sepia">
+          starring {starring}
+        </p>
+      )}
+      <span aria-hidden="true" className="text-lg text-story-rule">
+        ❦
+      </span>
     </article>
   );
 }
@@ -209,9 +296,11 @@ export default function StoryBook({
     <section aria-label={`${story.title}, storybook`}>
       {/* Only the displayed spread is rendered, so pages that are not on
           display are out of reach of assistive technology as well as the eye.
-          Two pages side by side at every width for now; the single-page
-          reading mode for phones is a follow-up ticket. */}
-      <div className="grid grid-cols-2 items-stretch gap-4 sm:gap-6">
+          The two pages share one sheet of paper with no gap between them: the
+          gutter is a shading of that sheet, not a space. Two pages side by
+          side at every width for now; the single-page reading mode for phones
+          is a follow-up ticket. */}
+      <div className="sf-book grid grid-cols-2 items-stretch rounded-lg">
         {spread.left ? (
           <SpreadPage
             key={spread.left.scene.id}
@@ -220,7 +309,7 @@ export default function StoryBook({
             pageRef={leftPageRef}
           />
         ) : (
-          <div aria-hidden="true" />
+          <TitlePage title={story.title} starring={story.answers.name} />
         )}
         <SpreadPage
           key={spread.right.scene.id}
@@ -230,26 +319,21 @@ export default function StoryBook({
         />
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => turn("previous")}
+      <div className="mt-5 flex items-center justify-between gap-3">
+        <PageTurnButton
+          label="Previous page"
           disabled={!spread.canTurnBack}
-          className="rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition enabled:hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-        >
-          Previous page
-        </button>
-        <p className="text-sm font-bold text-slate-600">
+          onClick={() => turn("previous")}
+        />
+        {/* The controls are not the book, so they keep the app's own voice. */}
+        <p className="text-sm font-bold tracking-wide text-story-sepia">
           Page {spread.right.index + 1} of {spread.pageCount}
         </p>
-        <button
-          type="button"
-          onClick={() => turn("next")}
+        <PageTurnButton
+          label="Next page"
           disabled={!spread.canTurnForward}
-          className="rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition enabled:hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-        >
-          Next page
-        </button>
+          onClick={() => turn("next")}
+        />
       </div>
     </section>
   );

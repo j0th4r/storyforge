@@ -3,6 +3,19 @@
 @theme inline {
   --font-sans: var(--font-nunito);
   --font-display: var(--font-baloo);
+  --font-story: var(--font-lora);
+
+  /* Storybook paper. Warm neutrals only — these extend the palette for the
+     reading surface and introduce no new accent hue. Defined once below as
+     plain custom properties so the hand-written book CSS and the Tailwind
+     utilities read the same values. */
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-paper-edge: var(--paper-edge);
+  --color-reading-canvas: var(--reading-canvas);
+  --color-story-ink: var(--story-ink);
+  --color-story-sepia: var(--story-sepia);
+  --color-story-rule: var(--story-rule);
 }
 
 :root {
@@ -11,6 +24,15 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   /* Intentional playful overshoot — this is a toy-like kids' app */
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Storybook paper tokens */
+  --paper: #fdf6e7;
+  --paper-deep: #f4e8cf;
+  --paper-edge: #ecdec2;
+  --reading-canvas: #f3ead9;
+  --story-ink: #3f3527;
+  --story-sepia: #8a6d45;
+  --story-rule: #e2d3b4;
 }
 
 body {
@@ -242,6 +264,75 @@ body {
 
 .sf-pending-dot {
   animation: sf-pending-dot 1.2s ease-in-out infinite;
+}
+
+/* ---------- The storybook ---------- */
+
+/* The reading page is warmed so the book belongs to it rather than looking
+   pasted onto the indigo canvas. Scoped to the story reader — the
+   questionnaire, My Stories and the home page keep Daydream Blue. */
+.sf-reading-canvas {
+  background:
+    radial-gradient(
+      120% 70% at 50% 0%,
+      rgba(255, 249, 236, 0.95) 0%,
+      rgba(249, 240, 224, 0.9) 45%,
+      rgba(243, 234, 217, 0.85) 100%
+    ),
+    var(--reading-canvas);
+}
+
+/* One sheet of cream paper folded down the middle, not two white cards: the
+   gutter is a shading of this single surface, and the outer edges soften into
+   the page so the spread reads as a physical object. The stacked offsets below
+   the book are the pages the child has not reached yet. */
+.sf-book {
+  background-color: var(--paper);
+  background-image:
+    /* light falling on the open spread */
+    radial-gradient(
+      120% 80% at 50% -15%,
+      rgba(255, 255, 255, 0.7) 0%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    /* the gutter, where the paper curves into the spine */
+    linear-gradient(
+      to right,
+      rgba(122, 92, 48, 0) calc(50% - 3.5rem),
+      rgba(122, 92, 48, 0.05) calc(50% - 1.75rem),
+      rgba(122, 92, 48, 0.16) calc(50% - 0.35rem),
+      rgba(92, 66, 30, 0.26) 50%,
+      rgba(122, 92, 48, 0.16) calc(50% + 0.35rem),
+      rgba(122, 92, 48, 0.05) calc(50% + 1.75rem),
+      rgba(122, 92, 48, 0) calc(50% + 3.5rem)
+    );
+  box-shadow:
+    inset 0 0 0 1px rgba(146, 114, 68, 0.16),
+    inset 14px 0 26px -20px rgba(92, 66, 30, 0.55),
+    inset -14px 0 26px -20px rgba(92, 66, 30, 0.55),
+    inset 0 -16px 28px -24px rgba(92, 66, 30, 0.5),
+    0 5px 3px -2px var(--paper-deep),
+    0 10px 5px -4px var(--paper-edge),
+    0 18px 38px -20px rgba(62, 44, 20, 0.4),
+    0 2px 6px rgba(62, 44, 20, 0.1);
+}
+
+/* The opening scene announces itself the way a picture book does — in the
+   paper palette, since gold means "act" and an initial is not a control.
+
+   Raised on the baseline rather than floated into the margin. A float is out
+   of flow, so it would fall outside the amber wash of a <mark> — and the
+   opening word is very often the child's own name. Raised, the letter stays
+   inside the highlight. */
+.sf-dropcap {
+  display: inline-block;
+  margin-right: 0.1rem;
+  /* The Display step, borrowed: the opening letter is the one piece of
+     display-scale type that belongs inside the book. */
+  font-size: 3.75rem;
+  font-weight: 600;
+  line-height: 0.78;
+  text-shadow: 2px 2px 1px var(--story-rule);
 }
 
 /* ---------- Accessibility ---------- */
