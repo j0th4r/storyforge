@@ -9,6 +9,7 @@ import {
   type BranchingStory,
 } from "./branching-story";
 import {
+  classifyPageMove,
   findPageIndex,
   getBookPages,
   pagesWereRewritten,
@@ -389,6 +390,28 @@ describe("pagesWereRewritten", () => {
     expect(pagesWereRewritten(previousPages, getBookPages(removed.story)!)).toBe(
       false
     );
+  });
+});
+
+describe("classifyPageMove", () => {
+  it("is a next turn when moving to the immediate following page", () => {
+    expect(classifyPageMove(3, 4)).toBe("next");
+  });
+
+  it("is a previous turn when moving to the immediate preceding page", () => {
+    expect(classifyPageMove(3, 2)).toBe("previous");
+  });
+
+  it("is a jump when moving more than one page ahead", () => {
+    expect(classifyPageMove(0, 5)).toBe("jump");
+  });
+
+  it("is a jump when moving more than one page back", () => {
+    expect(classifyPageMove(5, 0)).toBe("jump");
+  });
+
+  it("is a jump when the index does not change", () => {
+    expect(classifyPageMove(2, 2)).toBe("jump");
   });
 });
 

@@ -287,6 +287,8 @@ body {
    the page so the spread reads as a physical object. The stacked offsets below
    the book are the pages the child has not reached yet. */
 .sf-book {
+  position: relative;
+  perspective: 2400px;
   background-color: var(--paper);
   background-image:
     /* light falling on the open spread */
@@ -333,6 +335,111 @@ body {
   font-weight: 600;
   line-height: 0.78;
   text-shadow: 2px 2px 1px var(--story-rule);
+}
+
+/* The page leaving the spread on a turn, laid over the slot it is leaving
+   and rotated away around the spine — the shared edge between the left and
+   right pages, which is also where each half's own transform-origin sits.
+   `.sf-book`'s `perspective` above is what gives the rotation depth; without
+   it the page would simply flatten to a line as it turns edge-on instead of
+   swinging through space. `backface-visibility: hidden` is what removes it
+   from view past 90 degrees, once it would otherwise start showing as a
+   mirrored double of itself — by then the real spread underneath, already
+   settled on the destination, has taken over. Height mirrors `.sf-book`, not
+   the page inside it: no padding of its own, so it aligns exactly with the
+   half of the sheet it is laid over. */
+.sf-page-turn {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.sf-page-turn-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background-color: var(--paper);
+}
+
+/* The travelling shadow: darkest at the spine, the crease the turning page
+   casts on the page beneath it, fading out over the course of the turn. */
+.sf-page-turn-shadow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.sf-page-turn--next {
+  left: 50%;
+  transform-origin: left center;
+  animation: sf-page-turn-next 520ms var(--ease-out-quint) both;
+}
+
+.sf-page-turn--next .sf-page-turn-shadow {
+  background: linear-gradient(
+    to right,
+    rgba(62, 44, 20, 0.4),
+    rgba(62, 44, 20, 0) 60%
+  );
+  animation: sf-page-turn-shadow 520ms var(--ease-out-quint) both;
+}
+
+.sf-page-turn--previous {
+  left: 0;
+  transform-origin: right center;
+  animation: sf-page-turn-previous 520ms var(--ease-out-quint) both;
+}
+
+.sf-page-turn--previous .sf-page-turn-shadow {
+  background: linear-gradient(
+    to left,
+    rgba(62, 44, 20, 0.4),
+    rgba(62, 44, 20, 0) 60%
+  );
+  animation: sf-page-turn-shadow 520ms var(--ease-out-quint) both;
+}
+
+/* Single layout has no left page to land on or leave from: the turning page
+   simply spans the whole sheet, hinged on whichever edge it is turning past. */
+.sf-page-turn--single {
+  left: 0;
+  width: 100%;
+}
+
+@keyframes sf-page-turn-next {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(-180deg);
+  }
+}
+
+@keyframes sf-page-turn-previous {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+
+@keyframes sf-page-turn-shadow {
+  0% {
+    opacity: 0;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 /* ---------- Accessibility ---------- */

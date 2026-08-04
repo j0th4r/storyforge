@@ -32,6 +32,13 @@ export type BookSpread = {
 export type PageTurn = "previous" | "next";
 
 /**
+ * Whether moving the displayed page from one index to another is a page
+ * turn — a step to the immediate neighbour, worth animating as a turning
+ * page — or a jump to anywhere else, which opens directly with no riffle.
+ */
+export type PageMove = PageTurn | "jump";
+
+/**
  * `spread` shows the previous scene beside the current one, as a physical
  * book would. `single` shows only the current scene, for widths too narrow
  * for two pages side by side to stay comfortably readable.
@@ -89,6 +96,21 @@ export function turnPage(
 
   const index = clampPageIndex(pages, displayedPageIndex);
   return clampPageIndex(pages, turn === "next" ? index + 1 : index - 1);
+}
+
+/**
+ * Classifies a change in displayed page index as a turn to the immediate
+ * neighbour or a jump elsewhere. Index-based rather than scene-based: it
+ * answers "is this a step to next door" without needing to know why the
+ * displayed page moved.
+ */
+export function classifyPageMove(
+  fromIndex: number,
+  toIndex: number
+): PageMove {
+  if (toIndex === fromIndex + 1) return "next";
+  if (toIndex === fromIndex - 1) return "previous";
+  return "jump";
 }
 
 /** The page a scene sits on, or null when it is not in this book. */

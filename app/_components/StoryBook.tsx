@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type BranchingStory } from "../_lib/branching-story";
 import { highlightAnswers } from "../_lib/highlight";
 import {
+  classifyPageMove,
   findPageIndex,
   getBookPages,
   pagesWereRewritten,
@@ -11,11 +12,74 @@ import {
   turnPage,
   type BookLayout,
   type BookPage,
+  type PageMove,
   type PageTurn,
 } from "../_lib/story-book";
 
 /** How long the "book is rewriting itself" notice stays up before it clears. */
 const REWRITE_NOTICE_DURATION_MS = 6000;
+
+/**
+ * How long the CSS page-turn animation runs (`sf-page-turn-next` /
+ * `sf-page-turn-previous` in globals.css — keep the two in sync). Focus
+ * lands only once this has elapsed, so a turn always finishes before the
+ * child is dropped on the new page; a plain timer rather than
+ * `animationend` also means the turn always resolves even where CSS
+ * animations don't run.
+ */
+const PAGE_TURN_DURATION_MS = 520;
+
+/**
+ * Which side of the spread a page occupies. `sf-page-turn` overlays that
+ * slot with the page leaving it, so the CSS 3D transform can rotate it away
+ * without disturbing the real spread settling underneath.
+ */
+type PageSide = "left" | "right";
+
+type FocusTarget = { side: PageSide; scroll: "smooth" | "instant" };
+
+/** A page mid-turn: the page leaving the spread, rotating away over it. */
+type TurnAnimation = {
+  key: number;
+  move: PageTurn;
+  outgoingPage: BookPage;
+  pendingFocus: FocusTarget | null;
+};
+
+/**
+ * Tracks `(prefers-reduced-motion: reduce)`. Defaults to false, like
+ * `useBookLayout` below, since the query result isn't known during server
+ * rendering; corrected before the child can trigger a page turn.
+ */
+/**
+ * The index of the page a turn leaves behind: on a next turn the right page,
+ * since it slides across to become the new left page; on a previous turn the
+ * left page, since it slides back to become the new right page. In single
+ * layout there is only ever a right page, whichever direction it leaves in.
+ * The one place this is decided, so the render-time settle below and the
+ * button-driven turns can never disagree on which page is turning.
+ */
+function outgoingPageIndex(
+  move: PageMove,
+  fromIndex: number,
+  layout: BookLayout
+): number {
+  return move === "next" || layout === "single" ? fromIndex : fromIndex - 1;
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  return reduced;
+}
 
 // Matches the `lg` breakpoint the rest of the reading surface already turns
 // on (Story Paths collapses to a disclosure below it, the two-column layout
@@ -248,6 +312,10 @@ export default function StoryBook({
   const leftPageRef = useRef<HTMLElement>(null);
   const rightPageRef = useRef<HTMLElement>(null);
   const layout = useBookLayout();
+  const reducedMotion = usePrefersReducedMotion();
+  // A page mid-turn, overlaid on the spread while it rotates away. Null
+  // whenever the book is settled or the move underway is a jump, not a turn.
+  const [turnAnim, setTurnAnim] = useState<TurnAnimation | null>(null);
 
   // Resizing across the breakpoint unmounts the left page in single layout.
   // If the child's focus was on it, the browser would otherwise drop focus
@@ -267,6 +335,35 @@ export default function StoryBook({
       scroll,
       nonce: (current?.nonce ?? 0) + 1,
     }));
+  }
+
+  // Settles the book on `nextIndex`. The real spread updates at once — the
+  // one true position — so an interrupted or absent animation never leaves
+  // a page unreachable: `turnAnim` only ever decorates that already-settled
+  // position with a page rotating away on top of it. A turn to the
+  // immediate neighbour animates when motion is allowed and an outgoing page
+  // is given (the render-time settle below withholds one across a rewrite,
+  // where the pages ahead are no longer the ones that were turning); every
+  // other move — a jump, reduced motion, no outgoing page — settles at once
+  // and, if asked, requests focus immediately rather than after a turn that
+  // is not happening.
+  function applyPageMove(
+    nextIndex: number,
+    move: PageMove,
+    outgoingPage: BookPage | null,
+    focus: FocusTarget | null
+  ) {
+    setDisplayedPageIndex(nextIndex);
+    if (!reducedMotion && move !== "jump" && outgoingPage) {
+      setTurnAnim((current) => ({
+        key: (current?.key ?? 0) + 1,
+        move,
+        outgoingPage,
+        pendingFocus: focus,
+      }));
+    } else if (focus) {
+      requestFocus(focus.scroll, focus.side);
+    }
   }
 
   const [appliedSceneId, setAppliedSceneId] = useState(
@@ -296,6 +393,23 @@ export default function StoryBook({
     return () => window.clearTimeout(id);
   }, [rewriteNotice]);
 
+  // Ends the turn on a timer rather than the CSS animation's `animationend`,
+  // so the book settles and focus lands even where the animation itself
+  // does not run — nothing about reachability depends on the animation
+  // firing. Superseded by a later turn before this fires, since `turnAnim`
+  // is simply replaced and this effect's cleanup then applies to the turn
+  // that got interrupted, not the one that supersedes it.
+  useEffect(() => {
+    if (!turnAnim) return;
+    const id = window.setTimeout(() => {
+      setTurnAnim(null);
+      if (turnAnim.pendingFocus) {
+        requestFocus(turnAnim.pendingFocus.scroll, turnAnim.pendingFocus.side);
+      }
+    }, PAGE_TURN_DURATION_MS);
+    return () => window.clearTimeout(id);
+  }, [turnAnim]);
+
   // Adjusting state during render rather than in an effect: the page the
   // adventure moved to is known here, so turning to it in a follow-up pass
   // would render one frame of the page it left behind.
@@ -312,21 +426,34 @@ export default function StoryBook({
       // A jump onto a branch that was not on the path before substitutes the
       // pages ahead for different ones, rather than merely growing or
       // trimming the book: that is the one case worth naming to the child.
-      if (pagesWereRewritten(previousPages, pages)) {
+      const rewritten = pagesWereRewritten(previousPages, pages);
+      if (rewritten) {
         setRewriteNotice((current) => ({
           text: `Sparkle whispers: this is a magic book, and it's rewriting itself — the pages ahead are new. You're reading ${pages[index].scene.mapLabel} now.`,
           key: (current?.key ?? 0) + 1,
         }));
       }
-      setDisplayedPageIndex(index);
-      if (
+      // A newly written scene is scrolled to gently; a jump the child made
+      // from Story Paths arrives at once, as it did before the book.
+      const focus: FocusTarget | null =
         story.currentNodeId === newSceneId ||
         story.currentNodeId === navigatedSceneId
-      ) {
-        // A newly written scene is scrolled to gently; a jump the child made
-        // from Story Paths arrives at once, as it did before the book.
-        requestFocus(story.currentNodeId === newSceneId ? "smooth" : "instant");
-      }
+          ? {
+              scroll: story.currentNodeId === newSceneId ? "smooth" : "instant",
+              side: "right",
+            }
+          : null;
+      // The page that just left is read off `previousPages` at the position
+      // the book was displaying before this move, not off `pages` — the two
+      // can already disagree here, before `pages` settles into state below.
+      // Withheld across a rewrite: the pages ahead are no longer the ones
+      // that were turning, so there is nothing true left to turn away.
+      const move = classifyPageMove(displayedPageIndex, index);
+      const outgoingPage = rewritten
+        ? null
+        : (previousPages[outgoingPageIndex(move, displayedPageIndex, layout)] ??
+          null);
+      applyPageMove(index, move, outgoingPage, focus);
     }
     setPreviousPages(pages);
   }
@@ -353,12 +480,25 @@ export default function StoryBook({
     return () => window.cancelAnimationFrame(id);
   }, [focusRequest]);
 
-  const spread = resolveSpread(pages, displayedPageIndex, layout);
-  if (!spread) return null;
+  const resolvedSpread = resolveSpread(pages, displayedPageIndex, layout);
+  if (!resolvedSpread) return null;
+  // Narrowed out of `resolvedSpread` for the functions below: TypeScript
+  // does not carry the null check into a nested function closing over the
+  // original, since it could in principle be called before the check runs.
+  const spread = resolvedSpread;
+
+  // The page leaving the spread on a turn, by the same rule `outgoingPageIndex`
+  // uses for the render-time settle above: whichever of `pages` sits at that
+  // index. Falls back to the right page rather than indexing past the start,
+  // matching `spread.left`'s own null-on-the-opening-page case.
+  function outgoingSpreadPage(move: PageTurn): BookPage {
+    return (
+      pages[outgoingPageIndex(move, displayedPageIndex, layout)] ?? spread.right
+    );
+  }
 
   function turn(direction: PageTurn) {
     const next = turnPage(pages, displayedPageIndex, direction);
-    setDisplayedPageIndex(next);
     // Turning forward reveals a new page on the right; turning back reveals
     // one on the left, since the page that was on the left slides across.
     // Reaching the opening page reveals nothing on the left, so the right
@@ -366,7 +506,11 @@ export default function StoryBook({
     // layout there is no left page at all, so every turn lands on the right.
     const revealsLeft =
       layout === "spread" && direction === "previous" && next !== 0;
-    requestFocus("instant", revealsLeft ? "left" : "right");
+    const move = classifyPageMove(displayedPageIndex, next);
+    applyPageMove(next, move, outgoingSpreadPage(direction), {
+      scroll: "instant",
+      side: revealsLeft ? "left" : "right",
+    });
   }
 
   // The displayed page and the adventure's position can diverge only by
@@ -380,8 +524,13 @@ export default function StoryBook({
   function returnToCurrentPage() {
     const index = findPageIndex(pages, story.currentNodeId);
     if (index === null) return;
-    setDisplayedPageIndex(index);
-    requestFocus("instant", "right");
+    const move = classifyPageMove(displayedPageIndex, index);
+    const outgoingPage =
+      move === "jump" ? null : outgoingSpreadPage(move);
+    applyPageMove(index, move, outgoingPage, {
+      scroll: "instant",
+      side: "right",
+    });
   }
 
   return (
@@ -414,6 +563,31 @@ export default function StoryBook({
           answers={story.answers}
           pageRef={rightPageRef}
         />
+
+        {turnAnim && (
+          // The page leaving the spread, laid over the slot it is leaving
+          // and rotated away in 3D by CSS (globals.css, `.sf-page-turn`).
+          // The real spread above is already settled on the destination —
+          // this is decoration on top of a surface that already works, so
+          // it takes no part in focus or announcements and is hidden from
+          // assistive technology.
+          <div
+            key={turnAnim.key}
+            aria-hidden="true"
+            className={`sf-page-turn sf-page-turn--${turnAnim.move} ${
+              layout === "single" ? "sf-page-turn--single" : ""
+            }`}
+          >
+            <div className="sf-page-turn-face">
+              <SpreadPage
+                page={turnAnim.outgoingPage}
+                answers={story.answers}
+                pageRef={null}
+              />
+            </div>
+            <div className="sf-page-turn-shadow" />
+          </div>
+        )}
       </div>
 
       {rewriteNotice && (
