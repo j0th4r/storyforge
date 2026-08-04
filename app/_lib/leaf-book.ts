@@ -177,6 +177,17 @@ export function findSceneLeaf(
   );
 }
 
+/**
+ * A leaf's own index in the book, per `getLeaves`'s fixed construction: the
+ * Cover is leaf 0, and a scene at active-path position `p` is leaf `p + 1`.
+ * This is the page number the flip engine's imperative API (`turnToPage`,
+ * `flip`) takes — the one place that arithmetic is named, so a caller never
+ * re-derives it by hand.
+ */
+export function leafPageIndex(leaf: Leaf): number {
+  return leaf.kind === "cover" ? 0 : leaf.scenePosition + 1;
+}
+
 /** The scene on a given leaf index, or null for the Cover or an out-of-range index. */
 export function sceneAtLeafIndex(
   leaves: readonly Leaf[],

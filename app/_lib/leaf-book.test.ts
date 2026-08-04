@@ -14,6 +14,7 @@ import {
   findSceneLeaf,
   findSceneSpreadIndex,
   getLeaves,
+  leafPageIndex,
   leavesWereRewritten,
   resolveLeafSpread,
   sceneAtLeafIndex,
@@ -201,6 +202,16 @@ describe("scene <-> leaf mapping", () => {
 
     expect(sceneAtLeafIndex(leaves, 99)).toBeNull();
     expect(sceneAtLeafIndex(leaves, -1)).toBeNull();
+  });
+});
+
+describe("leafPageIndex", () => {
+  it("is 0 for the Cover and scenePosition + 1 for a scene", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 3), "spread")!;
+
+    expect(leafPageIndex(leaves[0])).toBe(0);
+    expect(leafPageIndex(leaves[1])).toBe(1);
+    expect(leafPageIndex(leaves[3])).toBe(3);
   });
 });
 

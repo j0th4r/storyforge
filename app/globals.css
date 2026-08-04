@@ -266,41 +266,63 @@ body {
 
 /* ---------- The storybook ---------- */
 
-/* One sheet of cream paper folded down the middle, not two white cards: the
-   gutter is a shading of this single surface, and the outer edges soften into
-   the page so the spread reads as a physical object. The stacked offsets below
-   the book are the pages the child has not reached yet. */
-.sf-book {
+/* Each Leaf is its own transformed element once the flip engine owns the
+   book (it flips independently of its neighbour), so the paper and the
+   gutter are reconstructed per Leaf rather than as one sheet behind a fixed
+   two-page grid. `.--left` / `.--right` are the engine's own classes
+   (page-flip's `HTMLPage`), added to this same element — the gutter shading
+   goes on whichever inner edge faces the spine. */
+.sf-leaf {
   position: relative;
-  perspective: 2400px;
+  overflow: hidden;
   background-color: var(--paper);
+  background-image: radial-gradient(
+    120% 80% at 50% -15%,
+    rgba(255, 255, 255, 0.7) 0%,
+    rgba(255, 255, 255, 0) 60%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(146, 114, 68, 0.16),
+    0 5px 3px -2px var(--paper-deep),
+    0 10px 5px -4px var(--paper-edge),
+    0 18px 38px -20px rgba(62, 44, 20, 0.4),
+    0 2px 6px rgba(62, 44, 20, 0.1);
+}
+
+.sf-leaf.--right {
   background-image:
-    /* light falling on the open spread */
     radial-gradient(
       120% 80% at 50% -15%,
       rgba(255, 255, 255, 0.7) 0%,
       rgba(255, 255, 255, 0) 60%
     ),
-    /* the gutter, where the paper curves into the spine */
     linear-gradient(
       to right,
-      rgba(122, 92, 48, 0) calc(50% - 3.5rem),
-      rgba(122, 92, 48, 0.05) calc(50% - 1.75rem),
-      rgba(122, 92, 48, 0.16) calc(50% - 0.35rem),
-      rgba(92, 66, 30, 0.26) 50%,
-      rgba(122, 92, 48, 0.16) calc(50% + 0.35rem),
-      rgba(122, 92, 48, 0.05) calc(50% + 1.75rem),
-      rgba(122, 92, 48, 0) calc(50% + 3.5rem)
+      rgba(92, 66, 30, 0.28) 0%,
+      rgba(122, 92, 48, 0.1) 8%,
+      rgba(122, 92, 48, 0) 20%
     );
-  box-shadow:
-    inset 0 0 0 1px rgba(146, 114, 68, 0.16),
-    inset 14px 0 26px -20px rgba(92, 66, 30, 0.55),
-    inset -14px 0 26px -20px rgba(92, 66, 30, 0.55),
-    inset 0 -16px 28px -24px rgba(92, 66, 30, 0.5),
-    0 5px 3px -2px var(--paper-deep),
-    0 10px 5px -4px var(--paper-edge),
-    0 18px 38px -20px rgba(62, 44, 20, 0.4),
-    0 2px 6px rgba(62, 44, 20, 0.1);
+}
+
+.sf-leaf.--left {
+  background-image:
+    radial-gradient(
+      120% 80% at 50% -15%,
+      rgba(255, 255, 255, 0.7) 0%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    linear-gradient(
+      to left,
+      rgba(92, 66, 30, 0.28) 0%,
+      rgba(122, 92, 48, 0.1) 8%,
+      rgba(122, 92, 48, 0) 20%
+    );
+}
+
+/* The positioned ancestor for the re-form overlay below, which is laid over
+   the whole book rather than one Leaf. */
+.sf-book-wrap {
+  position: relative;
 }
 
 /* The opening scene announces itself the way a picture book does — in the
@@ -319,111 +341,6 @@ body {
   font-weight: 600;
   line-height: 0.78;
   text-shadow: 2px 2px 1px var(--story-rule);
-}
-
-/* The page leaving the spread on a turn, laid over the slot it is leaving
-   and rotated away around the spine — the shared edge between the left and
-   right pages, which is also where each half's own transform-origin sits.
-   `.sf-book`'s `perspective` above is what gives the rotation depth; without
-   it the page would simply flatten to a line as it turns edge-on instead of
-   swinging through space. `backface-visibility: hidden` is what removes it
-   from view past 90 degrees, once it would otherwise start showing as a
-   mirrored double of itself — by then the real spread underneath, already
-   settled on the destination, has taken over. Height mirrors `.sf-book`, not
-   the page inside it: no padding of its own, so it aligns exactly with the
-   half of the sheet it is laid over. */
-.sf-page-turn {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 50%;
-  transform-style: preserve-3d;
-  backface-visibility: hidden;
-  pointer-events: none;
-  will-change: transform;
-}
-
-.sf-page-turn-face {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  background-color: var(--paper);
-}
-
-/* The travelling shadow: darkest at the spine, the crease the turning page
-   casts on the page beneath it, fading out over the course of the turn. */
-.sf-page-turn-shadow {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-}
-
-.sf-page-turn--next {
-  left: 50%;
-  transform-origin: left center;
-  animation: sf-page-turn-next 520ms var(--ease-out-quint) both;
-}
-
-.sf-page-turn--next .sf-page-turn-shadow {
-  background: linear-gradient(
-    to right,
-    rgba(62, 44, 20, 0.4),
-    rgba(62, 44, 20, 0) 60%
-  );
-  animation: sf-page-turn-shadow 520ms var(--ease-out-quint) both;
-}
-
-.sf-page-turn--previous {
-  left: 0;
-  transform-origin: right center;
-  animation: sf-page-turn-previous 520ms var(--ease-out-quint) both;
-}
-
-.sf-page-turn--previous .sf-page-turn-shadow {
-  background: linear-gradient(
-    to left,
-    rgba(62, 44, 20, 0.4),
-    rgba(62, 44, 20, 0) 60%
-  );
-  animation: sf-page-turn-shadow 520ms var(--ease-out-quint) both;
-}
-
-/* Single layout has no left page to land on or leave from: the turning page
-   simply spans the whole sheet, hinged on whichever edge it is turning past. */
-.sf-page-turn--single {
-  left: 0;
-  width: 100%;
-}
-
-@keyframes sf-page-turn-next {
-  from {
-    transform: rotateY(0deg);
-  }
-  to {
-    transform: rotateY(-180deg);
-  }
-}
-
-@keyframes sf-page-turn-previous {
-  from {
-    transform: rotateY(0deg);
-  }
-  to {
-    transform: rotateY(180deg);
-  }
-}
-
-@keyframes sf-page-turn-shadow {
-  0% {
-    opacity: 0;
-  }
-  45% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
 }
 
 /* The pages ahead visibly re-forming into the new path, when Story Paths
