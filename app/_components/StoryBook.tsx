@@ -30,6 +30,15 @@ const REWRITE_NOTICE_DURATION_MS = 6000;
 const PAGE_TURN_DURATION_MS = 520;
 
 /**
+ * How long the "pages ahead re-forming" overlay runs (`sf-page-reform` in
+ * globals.css — keep the two in sync). Shorter than the rewrite notice's own
+ * `REWRITE_NOTICE_DURATION_MS`: the overlay only needs to land alongside the
+ * moment the notice appears, not stay up for as long as the notice is
+ * readable.
+ */
+const REFORM_ANIMATION_DURATION_MS = 900;
+
+/**
  * Which side of the spread a page occupies. `sf-page-turn` overlays that
  * slot with the page leaving it, so the CSS 3D transform can rotate it away
  * without disturbing the real spread settling underneath.
@@ -383,6 +392,11 @@ export default function StoryBook({
     text: string;
     key: number;
   } | null>(null);
+  // The pages-ahead-reforming overlay, up for `REFORM_ANIMATION_DURATION_MS`
+  // alongside the rewrite notice above — set together so the two moments
+  // always land as one. Purely decorative: it takes no part in `applyPageMove`
+  // or focus, and clearing it never affects which page is displayed.
+  const [reformAnim, setReformAnim] = useState<{ key: number } | null>(null);
 
   useEffect(() => {
     if (!rewriteNotice) return;
@@ -392,6 +406,15 @@ export default function StoryBook({
     );
     return () => window.clearTimeout(id);
   }, [rewriteNotice]);
+
+  useEffect(() => {
+    if (!reformAnim) return;
+    const id = window.setTimeout(
+      () => setReformAnim(null),
+      REFORM_ANIMATION_DURATION_MS
+    );
+    return () => window.clearTimeout(id);
+  }, [reformAnim]);
 
   // Ends the turn on a timer rather than the CSS animation's `animationend`,
   // so the book settles and focus lands even where the animation itself
@@ -432,6 +455,7 @@ export default function StoryBook({
           text: `Sparkle whispers: this is a magic book, and it's rewriting itself — the pages ahead are new. You're reading ${pages[index].scene.mapLabel} now.`,
           key: (current?.key ?? 0) + 1,
         }));
+        setReformAnim((current) => ({ key: (current?.key ?? 0) + 1 }));
       }
       // A newly written scene is scrolled to gently; a jump the child made
       // from Story Paths arrives at once, as it did before the book.
@@ -587,6 +611,21 @@ export default function StoryBook({
             </div>
             <div className="sf-page-turn-shadow" />
           </div>
+        )}
+
+        {reformAnim && (
+          // Decoration laid over the already-settled spread, like `turnAnim`
+          // above — the real pages underneath are already the destination.
+          // Reduced motion swaps the riffle/shimmer sweep for a static ring
+          // with no animation of its own, so the child still gets a visible
+          // sign the pages changed without any motion.
+          <div
+            key={reformAnim.key}
+            aria-hidden="true"
+            className={
+              reducedMotion ? "sf-page-reform--static" : "sf-page-reform"
+            }
+          />
         )}
       </div>
 
