@@ -162,6 +162,7 @@ const CoverLeaf = forwardRef<
     <div
       ref={mergeLeafRefs(forwardedRef, domRef)}
       inert={inert}
+      data-leaf-key="cover"
       aria-label="Cover"
       className="sf-leaf flex h-full flex-col items-center justify-center gap-4 p-6 text-center sm:p-9"
     >
@@ -202,6 +203,7 @@ const SceneLeaf = forwardRef<
       ref={mergeLeafRefs(forwardedRef, domRef)}
       inert={inert}
       tabIndex={-1}
+      data-leaf-key={scene.id}
       aria-labelledby={headingId}
       className="sf-leaf h-full scroll-mt-24 p-6 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:p-9"
     >
@@ -266,6 +268,13 @@ function lastSceneLeaf(spread: LeafSpread): LeafScene | null {
     if (leaf.kind === "scene") return leaf;
   }
   return null;
+}
+
+/** The key (per `leafKey`) of a spread's last Scene Leaf, or the Cover's. */
+function spreadKey(spread: LeafSpread | null): string {
+  if (!spread) return "cover";
+  const scene = lastSceneLeaf(spread);
+  return scene ? scene.scene.id : "cover";
 }
 
 /** The last spread in the book, for the initial position and jump fallbacks. */
@@ -340,6 +349,18 @@ export default function StoryBook({
   const [appliedSceneId, setAppliedSceneId] = useState(
     () => story.currentNodeId
   );
+  // Tracks which layout `position.spreadIndex` was last resolved against, so
+  // a breakpoint crossing can be told apart from any other render, and so the
+  // spread that index pointed to under the *old* layout can still be
+  // resolved below once `layout` itself has already moved on.
+  const [appliedLayout, setAppliedLayout] = useState(layout);
+  // The key of the Leaf that currently holds focus, if any, tracked so a
+  // breakpoint crossing that makes that Leaf inert can recover focus rather
+  // than lose it to <body> (mirrors the single/spread implementation's own
+  // layout-change focus recovery, from before this component turned pages
+  // through the flip engine).
+  const focusedLeafKeyRef = useRef<string | null>(null);
+  const bookWrapRef = useRef<HTMLDivElement>(null);
   const [previousLeaves, setPreviousLeaves] = useState<readonly Leaf[]>(leaves);
   const [rewriteNotice, setRewriteNotice] = useState<{
     text: string;
@@ -364,6 +385,43 @@ export default function StoryBook({
     );
     return () => window.clearTimeout(id);
   }, [reformAnim]);
+
+  useEffect(() => {
+    const wrap = bookWrapRef.current;
+    if (!wrap) return;
+    function handleFocusIn(event: FocusEvent) {
+      const target = event.target as HTMLElement | null;
+      const leafEl = target?.closest<HTMLElement>("[data-leaf-key]");
+      focusedLeafKeyRef.current = leafEl?.dataset.leafKey ?? null;
+    }
+    wrap.addEventListener("focusin", handleFocusIn);
+    return () => wrap.removeEventListener("focusin", handleFocusIn);
+  }, []);
+
+  // Adjusting state during render rather than in an effect, for the same
+  // reason as the currentNodeId adjustment below: re-seating in a follow-up
+  // pass would render one frame of the spread the old layout left behind.
+  // Re-seats onto the scene that was displayed, not `story.currentNodeId` —
+  // a child browsing back must land back on the page they were reading, not
+  // be bounced to their current position in the adventure. Resolved against
+  // `appliedLayout` (the layout `spreadIndex` is still valid under, since it
+  // hasn't been updated yet) rather than tracked separately on every render:
+  // leaf composition doesn't vary by layout (only the grouping into spreads
+  // does — `leaf-book.ts`), so the old spread can always be reconstructed
+  // on demand from the leaves already in hand.
+  if (layout !== appliedLayout) {
+    const targetKey = spreadKey(resolveLeafSpread(leaves, spreadIndex, appliedLayout));
+    setAppliedLayout(layout);
+    // Falls back to the child's current scene, then to the end of the book,
+    // rather than leaving `spreadIndex` stale against the new layout's
+    // grouping — a scene vanishing from under the child (a Rewrite) in the
+    // same tick as a breakpoint crossing must not leave the book unreachable.
+    const targetSpreadIndex =
+      (targetKey === "cover" ? 0 : findSceneSpreadIndex(leaves, layout, targetKey)) ??
+      findSceneSpreadIndex(leaves, layout, story.currentNodeId) ??
+      lastSpreadIndexOf(leaves, layout);
+    applyMove(targetSpreadIndex, false, null);
+  }
 
   // Adjusting state during render rather than in an effect: the leaf the
   // adventure moved to is known here, so turning to it in a follow-up pass
@@ -467,10 +525,27 @@ export default function StoryBook({
   }, [position, leaves, layout, reducedMotion]);
 
   const resolvedSpread = resolveLeafSpread(leaves, spreadIndex, layout);
+  const hiddenKeys = new Set(
+    (resolvedSpread?.hiddenLeaves ?? []).map(leafKey)
+  );
+
+  const layoutFocusRecoveryRef = useRef(layout);
+  useEffect(() => {
+    if (layoutFocusRecoveryRef.current === layout) return;
+    layoutFocusRecoveryRef.current = layout;
+    const key = focusedLeafKeyRef.current;
+    // The Leaf that held focus just went inert (it isn't part of the new
+    // spread) and the browser has already dropped focus to <body> as a
+    // result — move it onto the Leaf that's displayed now, so a breakpoint
+    // crossing never silently loses the child's place in the tab order.
+    if (key !== null && hiddenKeys.has(key) && document.activeElement === document.body) {
+      requestFocus({ leafKey: spreadKey(resolvedSpread), scroll: "instant" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout]);
+
   if (!resolvedSpread) return null;
   const spread = resolvedSpread;
-
-  const hiddenKeys = new Set(spread.hiddenLeaves.map(leafKey));
 
   function turn(direction: LeafTurn) {
     const next = turnLeafSpread(leaves, spreadIndex, layout, direction);
@@ -518,6 +593,7 @@ export default function StoryBook({
   return (
     <section aria-label={`${story.title}, storybook`}>
       <div
+        ref={bookWrapRef}
         className="sf-book-wrap mx-auto"
         style={{
           width: layout === "spread" ? dims.width * 2 : dims.width,
