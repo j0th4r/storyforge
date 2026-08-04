@@ -16,9 +16,10 @@ export type BookPage = {
 };
 
 /**
- * The two pages on display. `right` is the book's reading position — the page
- * the child turned to — and `left` is the scene read just before it, empty
- * only on the opening page.
+ * The page or pages on display. `right` is the book's reading position — the
+ * page the child turned to. `left` is the scene read just before it in
+ * `spread` layout, empty on the opening page; it is always empty in `single`
+ * layout, which shows one page at a time.
  */
 export type BookSpread = {
   left: BookPage | null;
@@ -29,6 +30,13 @@ export type BookSpread = {
 };
 
 export type PageTurn = "previous" | "next";
+
+/**
+ * `spread` shows the previous scene beside the current one, as a physical
+ * book would. `single` shows only the current scene, for widths too narrow
+ * for two pages side by side to stay comfortably readable.
+ */
+export type BookLayout = "spread" | "single";
 
 /**
  * Derives the book's page sequence from the adventure's active path: the
@@ -52,13 +60,14 @@ export function getBookPages(
  */
 export function resolveSpread(
   pages: readonly BookPage[],
-  displayedPageIndex: number
+  displayedPageIndex: number,
+  layout: BookLayout = "spread"
 ): BookSpread | null {
   if (pages.length === 0) return null;
 
   const index = clampPageIndex(pages, displayedPageIndex);
   return {
-    left: index > 0 ? pages[index - 1] : null,
+    left: layout === "spread" && index > 0 ? pages[index - 1] : null,
     right: pages[index],
     pageCount: pages.length,
     canTurnBack: index > 0,

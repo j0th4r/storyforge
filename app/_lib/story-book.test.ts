@@ -201,6 +201,40 @@ describe("resolveSpread", () => {
   });
 });
 
+describe("resolveSpread in single layout", () => {
+  it("shows only the displayed page, with no left page", () => {
+    const pages = getBookPages(growPath(buildOpeningStory(), 2))!;
+
+    const spread = resolveSpread(pages, 1, "single");
+
+    expect(spread).toEqual({
+      left: null,
+      right: pages[1],
+      pageCount: 3,
+      canTurnBack: true,
+      canTurnForward: true,
+    });
+  });
+
+  it("has no left page even on the opening page", () => {
+    const pages = getBookPages(buildOpeningStory())!;
+
+    expect(resolveSpread(pages, 0, "single")).toMatchObject({
+      left: null,
+      right: pages[0],
+    });
+  });
+
+  it("turn availability matches spread mode at the same page", () => {
+    const pages = getBookPages(growPath(buildOpeningStory(), 2))!;
+
+    expect(resolveSpread(pages, 2, "single")).toMatchObject({
+      canTurnBack: true,
+      canTurnForward: false,
+    });
+  });
+});
+
 describe("turnPage", () => {
   it("steps forward one page at a time", () => {
     const pages = getBookPages(growPath(buildOpeningStory(), 3))!;

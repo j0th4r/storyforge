@@ -8,9 +8,36 @@ import {
   getBookPages,
   resolveSpread,
   turnPage,
+  type BookLayout,
   type BookPage,
   type PageTurn,
 } from "../_lib/story-book";
+
+// Matches the `lg` breakpoint the rest of the reading surface already turns
+// on (Story Paths collapses to a disclosure below it, the two-column layout
+// becomes one column below it). Below it, a spread is too narrow to stay
+// comfortably readable, so the book shows one page at a time instead.
+const SPREAD_MEDIA_QUERY = "(min-width: 1024px)";
+
+/**
+ * Which layout the book is rendering in. There is no way to know the
+ * viewport during server rendering, so the first client render also assumes
+ * `spread`; the effect below corrects it before the child can interact with
+ * the page turn buttons.
+ */
+function useBookLayout(): BookLayout {
+  const [layout, setLayout] = useState<BookLayout>("spread");
+
+  useEffect(() => {
+    const query = window.matchMedia(SPREAD_MEDIA_QUERY);
+    const update = () => setLayout(query.matches ? "spread" : "single");
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  return layout;
+}
 
 /**
  * Story prose as it sits on the page: warm serif, storybook size, with the
@@ -216,6 +243,16 @@ export default function StoryBook({
   } | null>(null);
   const leftPageRef = useRef<HTMLElement>(null);
   const rightPageRef = useRef<HTMLElement>(null);
+  const layout = useBookLayout();
+
+  // Resizing across the breakpoint unmounts the left page in single layout.
+  // If the child's focus was on it, the browser would otherwise drop focus
+  // to the body; moving it to the right page keeps focus inside the book.
+  useEffect(() => {
+    if (layout === "single" && document.activeElement === leftPageRef.current) {
+      rightPageRef.current?.focus({ preventScroll: true });
+    }
+  }, [layout]);
 
   function requestFocus(
     scroll: "smooth" | "instant",
@@ -279,7 +316,7 @@ export default function StoryBook({
     return () => window.cancelAnimationFrame(id);
   }, [focusRequest]);
 
-  const spread = resolveSpread(pages, displayedPageIndex);
+  const spread = resolveSpread(pages, displayedPageIndex, layout);
   if (!spread) return null;
 
   function turn(direction: PageTurn) {
@@ -288,29 +325,37 @@ export default function StoryBook({
     // Turning forward reveals a new page on the right; turning back reveals
     // one on the left, since the page that was on the left slides across.
     // Reaching the opening page reveals nothing on the left, so the right
-    // page — the whole of that first spread — takes focus instead.
-    requestFocus("instant", direction === "next" || next === 0 ? "right" : "left");
+    // page — the whole of that first spread — takes focus instead. In single
+    // layout there is no left page at all, so every turn lands on the right.
+    const revealsLeft =
+      layout === "spread" && direction === "previous" && next !== 0;
+    requestFocus("instant", revealsLeft ? "left" : "right");
   }
 
   return (
     <section aria-label={`${story.title}, storybook`}>
-      {/* Only the displayed spread is rendered, so pages that are not on
+      {/* Only the displayed page(s) are rendered, so pages that are not on
           display are out of reach of assistive technology as well as the eye.
-          The two pages share one sheet of paper with no gap between them: the
-          gutter is a shading of that sheet, not a space. Two pages side by
-          side at every width for now; the single-page reading mode for phones
-          is a follow-up ticket. */}
-      <div className="sf-book grid grid-cols-2 items-stretch rounded-lg">
-        {spread.left ? (
-          <SpreadPage
-            key={spread.left.scene.id}
-            page={spread.left}
-            answers={story.answers}
-            pageRef={leftPageRef}
-          />
-        ) : (
-          <TitlePage title={story.title} starring={story.answers.name} />
-        )}
+          In spread layout the two pages share one sheet of paper with no gap
+          between them: the gutter is a shading of that sheet, not a space.
+          Below the tablet breakpoint the book is too narrow for two pages
+          side by side, so single layout shows the current page alone. */}
+      <div
+        className={`sf-book grid items-stretch rounded-lg ${
+          layout === "spread" ? "grid-cols-2" : "grid-cols-1"
+        }`}
+      >
+        {layout === "spread" &&
+          (spread.left ? (
+            <SpreadPage
+              key={spread.left.scene.id}
+              page={spread.left}
+              answers={story.answers}
+              pageRef={leftPageRef}
+            />
+          ) : (
+            <TitlePage title={story.title} starring={story.answers.name} />
+          ))}
         <SpreadPage
           key={spread.right.scene.id}
           page={spread.right}
