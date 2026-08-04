@@ -6,12 +6,16 @@ import { highlightAnswers } from "../_lib/highlight";
 import {
   findPageIndex,
   getBookPages,
+  pagesWereRewritten,
   resolveSpread,
   turnPage,
   type BookLayout,
   type BookPage,
   type PageTurn,
 } from "../_lib/story-book";
+
+/** How long the "book is rewriting itself" notice stays up before it clears. */
+const REWRITE_NOTICE_DURATION_MS = 6000;
 
 // Matches the `lg` breakpoint the rest of the reading surface already turns
 // on (Story Paths collapses to a disclosure below it, the two-column layout
@@ -268,6 +272,29 @@ export default function StoryBook({
   const [appliedSceneId, setAppliedSceneId] = useState(
     () => story.currentNodeId
   );
+  // The page sequence as of the last settle, so the next one can tell whether
+  // it merely grew or trimmed the book versus substituted different pages in
+  // for ones that were there before — see `pagesWereRewritten`. State, not a
+  // ref, because it is read and written during the render-time adjustment
+  // below, alongside `appliedSceneId`.
+  const [previousPages, setPreviousPages] = useState<BookPage[]>(pages);
+  // A one-shot notice that the pages ahead were just replaced, cleared after
+  // it has had time to be read. Announced like `storageWarning` in
+  // StoryGame — visible and `role="status"`, not a decoupled live region —
+  // because, like that card, it holds no interactive control.
+  const [rewriteNotice, setRewriteNotice] = useState<{
+    text: string;
+    key: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!rewriteNotice) return;
+    const id = window.setTimeout(
+      () => setRewriteNotice(null),
+      REWRITE_NOTICE_DURATION_MS
+    );
+    return () => window.clearTimeout(id);
+  }, [rewriteNotice]);
 
   // Adjusting state during render rather than in an effect: the page the
   // adventure moved to is known here, so turning to it in a follow-up pass
@@ -282,6 +309,15 @@ export default function StoryBook({
     setAppliedSceneId(story.currentNodeId);
     const index = findPageIndex(pages, story.currentNodeId);
     if (index !== null) {
+      // A jump onto a branch that was not on the path before substitutes the
+      // pages ahead for different ones, rather than merely growing or
+      // trimming the book: that is the one case worth naming to the child.
+      if (pagesWereRewritten(previousPages, pages)) {
+        setRewriteNotice((current) => ({
+          text: `Sparkle whispers: this is a magic book, and it's rewriting itself — the pages ahead are new. You're reading ${pages[index].scene.mapLabel} now.`,
+          key: (current?.key ?? 0) + 1,
+        }));
+      }
       setDisplayedPageIndex(index);
       if (
         story.currentNodeId === newSceneId ||
@@ -292,6 +328,7 @@ export default function StoryBook({
         requestFocus(story.currentNodeId === newSceneId ? "smooth" : "instant");
       }
     }
+    setPreviousPages(pages);
   }
 
   useEffect(() => {
@@ -378,6 +415,21 @@ export default function StoryBook({
           pageRef={rightPageRef}
         />
       </div>
+
+      {rewriteNotice && (
+        // Visible and `role="status"`, like `storageWarning` in StoryGame:
+        // this card holds no interactive control, so it can be the live
+        // region itself rather than needing a decoupled one.
+        <div
+          role="status"
+          className="mt-5 rounded-lg border-2 border-sky-200 bg-sky-50 px-5 py-3"
+        >
+          <p className="font-story italic text-story-ink">
+            <span aria-hidden="true">✨ </span>
+            <span key={rewriteNotice.key}>{rewriteNotice.text}</span>
+          </p>
+        </div>
+      )}
 
       {isBrowsingBack && (
         // A tinted status card, not a second sheet of paper — Paper stays

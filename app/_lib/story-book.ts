@@ -100,6 +100,27 @@ export function findPageIndex(
   return page ? page.index : null;
 }
 
+/**
+ * True when the next page sequence holds a different scene at a position the
+ * previous sequence also held — the signature of jumping onto a branch that
+ * was not on the path before, which replaces those pages rather than
+ * extending or trimming them. A path that only grows longer, or is trimmed
+ * from the end, with every remaining page the same scene as before, is not a
+ * rewrite: only a genuine substitution counts.
+ */
+export function pagesWereRewritten(
+  previousPages: readonly BookPage[],
+  nextPages: readonly BookPage[]
+): boolean {
+  const overlap = Math.min(previousPages.length, nextPages.length);
+  for (let index = 0; index < overlap; index++) {
+    if (previousPages[index].scene.id !== nextPages[index].scene.id) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function clampPageIndex(
   pages: readonly BookPage[],
   displayedPageIndex: number

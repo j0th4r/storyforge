@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   createOpeningStory,
+  deleteBranch,
   linkConclusion,
   linkSuggestedContinuation,
   navigateToNode,
   PATH_SCENE_LIMIT,
   type BranchingStory,
 } from "./branching-story";
-import { findPageIndex, getBookPages, resolveSpread, turnPage } from "./story-book";
+import {
+  findPageIndex,
+  getBookPages,
+  pagesWereRewritten,
+  resolveSpread,
+  turnPage,
+} from "./story-book";
 
 function buildOpeningStory(): BranchingStory {
   return createOpeningStory({
@@ -284,6 +291,104 @@ describe("turnPage", () => {
     }
 
     expect(visited).toEqual(pages.map((page) => page.scene.id));
+  });
+});
+
+describe("pagesWereRewritten", () => {
+  /** A root with two already-generated branches: scene-2 and scene-3. */
+  function buildTwoBranchStory(): BranchingStory {
+    const story = buildOpeningStory();
+    const firstBranch = linkSuggestedContinuation(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-1a",
+      childNodeId: "scene-2",
+      childChoiceIds: ["choice-2a", "choice-2b"],
+      scene: {
+        text: "Mina and Pip stepped through the silver gate into the garden.",
+        mapLabel: "Silver Garden",
+        normalizedDecision: "Open the silver gate",
+        suggestions: ["Look for the fountain", "Follow the path"],
+      },
+      now: "2026-07-22T12:05:00.000Z",
+    });
+    if (!firstBranch.ok) throw new Error("setup failed");
+
+    const backAtRoot: BranchingStory = {
+      ...firstBranch.story,
+      currentNodeId: "scene-1",
+    };
+    const secondBranch = linkSuggestedContinuation(backAtRoot, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-1b",
+      childNodeId: "scene-3",
+      childChoiceIds: ["choice-3a", "choice-3b"],
+      scene: {
+        text: "Mina and Pip followed the singing fox into the deep woods.",
+        mapLabel: "Deep Woods",
+        normalizedDecision: "Follow the singing fox",
+        suggestions: ["Chase the fox", "Call out for help"],
+      },
+      now: "2026-07-22T12:06:00.000Z",
+    });
+    if (!secondBranch.ok) throw new Error("setup failed");
+    return secondBranch.story;
+  }
+
+  it("is true when a direct jump lands on a different, already-generated branch", () => {
+    const story = { ...buildTwoBranchStory(), currentNodeId: "scene-2" };
+    const previousPages = getBookPages(story)!;
+
+    const navigated = navigateToNode(story, "scene-3", "2026-07-22T13:00:00.000Z");
+    if (!navigated.ok) throw new Error("could not navigate");
+    const nextPages = getBookPages(navigated.story)!;
+
+    expect(pagesWereRewritten(previousPages, nextPages)).toBe(true);
+  });
+
+  it("is false when a path only grows longer", () => {
+    const story = growPath(buildOpeningStory(), 3);
+    const previousPages = getBookPages(story, "scene-3")!;
+    const nextPages = getBookPages(story)!;
+
+    expect(pagesWereRewritten(previousPages, nextPages)).toBe(false);
+  });
+
+  it("is false when a path removal trims pages from the end", () => {
+    const story = growPath(buildOpeningStory(), 2);
+    const previousPages = getBookPages(story)!;
+
+    const removed = deleteBranch(story, "scene-2", "2026-07-22T13:00:00.000Z");
+    if (!removed.ok) throw new Error("could not delete");
+    const nextPages = getBookPages(removed.story)!;
+
+    expect(pagesWereRewritten(previousPages, nextPages)).toBe(false);
+  });
+
+  it("is false when navigating back to an ancestor, leaving its pages untouched", () => {
+    const story = growPath(buildOpeningStory(), 2);
+    const previousPages = getBookPages(story)!;
+
+    const navigated = navigateToNode(story, "scene-2", "2026-07-22T13:00:00.000Z");
+    if (!navigated.ok) throw new Error("could not navigate");
+    const nextPages = getBookPages(navigated.story)!;
+
+    expect(pagesWereRewritten(previousPages, nextPages)).toBe(false);
+  });
+
+  it("is false when a removed path is restored to exactly what it was", () => {
+    const story = growPath(buildOpeningStory(), 2);
+    const previousPages = getBookPages(story)!;
+
+    const removed = deleteBranch(story, "scene-2", "2026-07-22T13:00:00.000Z");
+    if (!removed.ok) throw new Error("could not delete");
+    // Restoring is just swapping back to the pre-removal snapshot.
+    const nextPages = getBookPages(story)!;
+
+    expect(pagesWereRewritten(previousPages, nextPages)).toBe(false);
+    // Sanity check that the removal itself was in fact a trim, not a rewrite.
+    expect(pagesWereRewritten(previousPages, getBookPages(removed.story)!)).toBe(
+      false
+    );
   });
 });
 
