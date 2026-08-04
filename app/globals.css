@@ -272,15 +272,23 @@ body {
    two-page grid. `.--left` / `.--right` are the engine's own classes
    (page-flip's `HTMLPage`), added to this same element — the gutter shading
    goes on whichever inner edge faces the spine. */
+/* No `overflow: hidden`: a Leaf holds one whole Scene, and clipping story
+   text is the one thing this surface must never do — `LEAF_DIMENSIONS`
+   (leaf-geometry.ts) is an estimate, not a measurement, so a Leaf that runs
+   long must overflow visibly rather than disappear silently. */
 .sf-leaf {
   position: relative;
-  overflow: hidden;
   background-color: var(--paper);
+  /* The gutter shading is a second background layer, empty by default and
+     filled in by `.--left` / `.--right` below — declared once here so the
+     light-wash gradient underneath it isn't repeated per side. */
+  --sf-leaf-gutter: none;
   background-image: radial-gradient(
-    120% 80% at 50% -15%,
-    rgba(255, 255, 255, 0.7) 0%,
-    rgba(255, 255, 255, 0) 60%
-  );
+      120% 80% at 50% -15%,
+      rgba(255, 255, 255, 0.7) 0%,
+      rgba(255, 255, 255, 0) 60%
+    ),
+    var(--sf-leaf-gutter);
   box-shadow:
     inset 0 0 0 1px rgba(146, 114, 68, 0.16),
     0 5px 3px -2px var(--paper-deep),
@@ -290,33 +298,21 @@ body {
 }
 
 .sf-leaf.--right {
-  background-image:
-    radial-gradient(
-      120% 80% at 50% -15%,
-      rgba(255, 255, 255, 0.7) 0%,
-      rgba(255, 255, 255, 0) 60%
-    ),
-    linear-gradient(
-      to right,
-      rgba(92, 66, 30, 0.28) 0%,
-      rgba(122, 92, 48, 0.1) 8%,
-      rgba(122, 92, 48, 0) 20%
-    );
+  --sf-leaf-gutter: linear-gradient(
+    to right,
+    rgba(92, 66, 30, 0.28) 0%,
+    rgba(122, 92, 48, 0.1) 8%,
+    rgba(122, 92, 48, 0) 20%
+  );
 }
 
 .sf-leaf.--left {
-  background-image:
-    radial-gradient(
-      120% 80% at 50% -15%,
-      rgba(255, 255, 255, 0.7) 0%,
-      rgba(255, 255, 255, 0) 60%
-    ),
-    linear-gradient(
-      to left,
-      rgba(92, 66, 30, 0.28) 0%,
-      rgba(122, 92, 48, 0.1) 8%,
-      rgba(122, 92, 48, 0) 20%
-    );
+  --sf-leaf-gutter: linear-gradient(
+    to left,
+    rgba(92, 66, 30, 0.28) 0%,
+    rgba(122, 92, 48, 0.1) 8%,
+    rgba(122, 92, 48, 0) 20%
+  );
 }
 
 /* The positioned ancestor for the re-form overlay below, which is laid over

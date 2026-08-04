@@ -46,6 +46,22 @@ function leafKey(leaf: Leaf): string {
 
 type FocusTarget = { leafKey: string; scroll: "smooth" | "instant" };
 
+/**
+ * Combines the `ref` `PageFlipBook` clones onto a Leaf (to hand its DOM node
+ * to the flip engine) with StoryBook's own `domRef` callback (its focus and
+ * inertness registry) — both need the same node, independently.
+ */
+function mergeLeafRefs(
+  forwardedRef: React.ForwardedRef<HTMLElement>,
+  domRef: (el: HTMLElement | null) => void
+) {
+  return (node: HTMLElement | null) => {
+    if (typeof forwardedRef === "function") forwardedRef(node);
+    else if (forwardedRef) forwardedRef.current = node;
+    domRef(node);
+  };
+}
+
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(false);
 
@@ -142,15 +158,9 @@ const CoverLeaf = forwardRef<
   HTMLElement,
   { title: string; starring?: string; inert: boolean; domRef: (el: HTMLElement | null) => void }
 >(function CoverLeaf({ title, starring, inert, domRef }, forwardedRef) {
-  const setRef = (node: HTMLDivElement | null) => {
-    if (typeof forwardedRef === "function") forwardedRef(node);
-    else if (forwardedRef) forwardedRef.current = node;
-    domRef(node);
-  };
-
   return (
     <div
-      ref={setRef}
+      ref={mergeLeafRefs(forwardedRef, domRef)}
       inert={inert}
       aria-label="Cover"
       className="sf-leaf flex h-full flex-col items-center justify-center gap-4 p-6 text-center sm:p-9"
@@ -187,15 +197,9 @@ const SceneLeaf = forwardRef<
   const { scene } = leaf;
   const headingId = `scene-heading-${scene.id}`;
 
-  const setRef = (node: HTMLElement | null) => {
-    if (typeof forwardedRef === "function") forwardedRef(node);
-    else if (forwardedRef) forwardedRef.current = node;
-    domRef(node);
-  };
-
   return (
     <article
-      ref={setRef}
+      ref={mergeLeafRefs(forwardedRef, domRef)}
       inert={inert}
       tabIndex={-1}
       aria-labelledby={headingId}
