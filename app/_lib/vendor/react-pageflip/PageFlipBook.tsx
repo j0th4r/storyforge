@@ -12,9 +12,28 @@
  * `updateFromHtml`.
  *
  * Changed for this book:
- * - No click-forwarding settings, no drag/orientation-related event props —
- *   this repo does not yet turn pages by anything but the two buttons below
- *   the book, so none of that surface is wired up.
+ * - `useMouseEvents`, `showPageCorners`, `swipeDistance` and
+ *   `mobileScrollSupport` are caller-configurable (StoryBook turns them off
+ *   under reduced motion). `disableFlipByClick` and `clickEventForward` are
+ *   not: click-to-flip stays off everywhere in this repo
+ *   (plans/page-flip-book.md, "Interaction") — a fixed decision, not a
+ *   per-instance one. `disableFlipByClick` still lets a click *directly on a
+ *   corner* flip the page (the engine has no setting to disable that while
+ *   keeping the corner draggable); a click anywhere else, including on a
+ *   highlighted word in the story body, does nothing.
+ * - The engine's own `flip` event fires identically whether the app
+ *   commanded the turn (`turnToPage` / `flip`, exposed below) or the child
+ *   caused it directly (drag, swipe, corner click) — there is nothing in the
+ *   event itself to tell the two apart. `expectedPageRef` holds the page
+ *   index this binding's own `turnToPage`/`flip` last asked the engine to
+ *   land on; a `flip` event reporting that exact page is the matching
+ *   commanded settle and is consumed (routed to `onSettle`), so a commanded
+ *   turn issued while an unrelated user turn is already mid-flight can never
+ *   steal the other's credit by arriving first — everything else is routed
+ *   to `onUserTurn`. This is what lets `StoryBook` keep owning the displayed
+ *   position (plans/page-flip-book.md, "Ownership of position") even once
+ *   the engine can move on its own: a drag or swipe still has to report back
+ *   rather than silently leaving the app's position stale.
  * - The engine is constructed once and never reconfigured — StoryBook
  *   remounts this component (via `key`) when layout or motion preference
  *   changes, so there is no settings-update path to carry.
@@ -39,11 +58,24 @@ import { PageFlip, type FlipSetting } from "page-flip";
 
 export type PageFlipEngineSettings = Pick<
   FlipSetting,
-  "width" | "height" | "showCover" | "usePortrait" | "startPage"
+  | "width"
+  | "height"
+  | "showCover"
+  | "usePortrait"
+  | "startPage"
+  | "useMouseEvents"
+  | "showPageCorners"
+  | "swipeDistance"
+  | "mobileScrollSupport"
 >;
 
 export type PageFlipBookHandle = {
-  getPageFlip: () => PageFlip | null;
+  /** The engine's own current page index, or null before it has mounted. */
+  getCurrentPageIndex: () => number | null;
+  /** Re-seats the engine on a page instantly, with no flip animation. */
+  turnToPage: (pageIndex: number) => void;
+  /** Turns the engine to a page with its flip animation. */
+  flip: (pageIndex: number) => void;
 };
 
 type Props = {
@@ -54,29 +86,52 @@ type Props = {
    *  the engine's page list. */
   leaves: readonly unknown[];
   settings: PageFlipEngineSettings;
-  /** Fired whenever the engine settles on a page — whether that settling was
-   *  commanded by this app (`turnToPage` / `flip`) or, in principle, started
-   *  some other way. `StoryBook` never uses this to move its own position:
-   *  the app's displayed position is the only source of truth for what is on
-   *  screen, so a re-seat's own flip event has nothing to feed back into.
-   *  It exists purely so `StoryBook` can tell when a commanded turn has
-   *  actually landed, to move focus at the right moment. */
+  /** Fired when a turn *this binding commanded* (`turnToPage` / `flip`,
+   *  called through the handle) lands. `StoryBook` never uses this to move
+   *  its own position: the app's displayed position is the only source of
+   *  truth for what is on screen, so a commanded settle has nothing to feed
+   *  back into. It exists purely so `StoryBook` can tell when a commanded
+   *  turn has actually landed, to move focus at the right moment. */
   onSettle: (pageIndex: number) => void;
+  /** Fired when the engine lands on a page *the app never asked for* — a
+   *  drag, a swipe, or a corner click the child made directly. Unlike
+   *  `onSettle`, this is the one path that is allowed to move the app's
+   *  displayed position, since nothing else saw this turn coming. */
+  onUserTurn: (pageIndex: number) => void;
   className?: string;
   children: React.ReactNode;
 };
 
 const PageFlipBook = forwardRef<PageFlipBookHandle, Props>(
-  function PageFlipBook({ leaves, settings, onSettle, className, children }, ref) {
+  function PageFlipBook(
+    { leaves, settings, onSettle, onUserTurn, className, children },
+    ref
+  ) {
     const containerRef = useRef<HTMLDivElement>(null);
     const leafElements = useRef<HTMLElement[]>([]);
     const pageFlip = useRef<PageFlip | null>(null);
     const onSettleRef = useRef(onSettle);
     onSettleRef.current = onSettle;
+    const onUserTurnRef = useRef(onUserTurn);
+    onUserTurnRef.current = onUserTurn;
+    // The page index the app last commanded, or null once that command has
+    // settled. Starts at `settings.startPage`: the engine loads onto that
+    // page itself, and if its setup fires a `flip` event of its own for it
+    // before any real command, that event should still read as settled
+    // rather than as a child-initiated turn.
+    const expectedPageRef = useRef<number | null>(settings.startPage);
     const [renderedLeaves, setRenderedLeaves] = useState<React.ReactNode>(null);
 
     useImperativeHandle(ref, () => ({
-      getPageFlip: () => pageFlip.current,
+      getCurrentPageIndex: () => pageFlip.current?.getCurrentPageIndex() ?? null,
+      turnToPage: (pageIndex: number) => {
+        expectedPageRef.current = pageIndex;
+        pageFlip.current?.turnToPage(pageIndex);
+      },
+      flip: (pageIndex: number) => {
+        expectedPageRef.current = pageIndex;
+        pageFlip.current?.flip(pageIndex);
+      },
     }));
 
     // Collects each leaf's real DOM node via a cloned ref, the way upstream
@@ -122,15 +177,19 @@ const PageFlipBook = forwardRef<PageFlipBookHandle, Props>(
           maxShadowOpacity: 0.5,
           flippingTime: 500,
           startZIndex: 0,
-          // Buttons only: no direct manipulation is wired up yet.
-          useMouseEvents: false,
-          showPageCorners: false,
+          // Click-to-flip stays off everywhere — see the module doc above.
           disableFlipByClick: true,
           clickEventForward: false,
-          mobileScrollSupport: false,
-          swipeDistance: 0,
         });
-        pageFlip.current.on("flip", (e) => onSettleRef.current(e.data as number));
+        pageFlip.current.on("flip", (e) => {
+          const pageIndex = e.data as number;
+          if (expectedPageRef.current === pageIndex) {
+            expectedPageRef.current = null;
+            onSettleRef.current(pageIndex);
+          } else {
+            onUserTurnRef.current(pageIndex);
+          }
+        });
         pageFlip.current.loadFromHTML(leafElements.current);
       } else {
         pageFlip.current.updateFromHtml(leafElements.current);

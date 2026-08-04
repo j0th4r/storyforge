@@ -21,6 +21,7 @@ import {
   sceneFitsLeaf,
   scenePositionInSpread,
   SCENE_LEAF_WORD_CAPACITY,
+  spreadIndexAtLeafIndex,
   turnLeafSpread,
   type Leaf,
   type LeafLayout,
@@ -397,6 +398,36 @@ describe("findSceneSpreadIndex", () => {
     const leaves = getLeaves(buildOpeningStory(), "spread")!;
 
     expect(findSceneSpreadIndex(leaves, "spread", "missing")).toBeNull();
+  });
+});
+
+describe("spreadIndexAtLeafIndex", () => {
+  it("agrees with findSceneSpreadIndex for every scene, in both layouts", () => {
+    for (const layout of LAYOUTS) {
+      const leaves = getLeaves(growPath(buildOpeningStory(), 3), layout)!;
+
+      leaves.forEach((leaf, leafIndex) => {
+        const expected =
+          leaf.kind === "cover"
+            ? 0
+            : findSceneSpreadIndex(leaves, layout, leaf.scene.id);
+
+        expect(spreadIndexAtLeafIndex(leaves, layout, leafIndex)).toBe(
+          expected
+        );
+      });
+    }
+  });
+
+  it("returns null for an out-of-range leaf index", () => {
+    const leaves = getLeaves(buildOpeningStory(), "spread")!;
+
+    expect(spreadIndexAtLeafIndex(leaves, "spread", 99)).toBeNull();
+    expect(spreadIndexAtLeafIndex(leaves, "spread", -1)).toBeNull();
+  });
+
+  it("returns null for an empty book", () => {
+    expect(spreadIndexAtLeafIndex([], "spread", 0)).toBeNull();
   });
 });
 

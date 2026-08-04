@@ -18,6 +18,7 @@ import {
   leavesWereRewritten,
   resolveLeafSpread,
   scenePositionInSpread,
+  spreadIndexAtLeafIndex,
   turnLeafSpread,
   type Leaf,
   type LeafLayout,
@@ -291,11 +292,14 @@ function lastSpreadIndexOf(leaves: readonly Leaf[], layout: LeafLayout): number 
  *
  * The app owns the displayed position; the engine is only ever told to match
  * it (`turnToPage` for an instant re-seat, `flip` for an animated turn to
- * the immediate neighbour). The engine's own `flip` event is used solely to
- * know when a commanded turn has landed, so focus can move at the right
- * moment — it never feeds back into which spread this component thinks is
- * displayed, so a re-seat can never be mistaken for a child turning the
- * page (plans/page-flip-book.md, "Ownership of position").
+ * the immediate neighbour). Those commanded turns settle through `onSettle`,
+ * used solely to know when to move focus — it never feeds back into which
+ * spread this component thinks is displayed, so a re-seat can never be
+ * mistaken for a child turning the page. A drag, swipe or corner click the
+ * child makes directly is the one path the app did not command, so it lands
+ * through the separate `onUserTurn`, which *is* allowed to move the app's
+ * position — that is how the engine's own direct manipulation ever reaches
+ * the app at all (plans/page-flip-book.md, "Ownership of position").
  */
 export default function StoryBook({
   story,
@@ -506,21 +510,50 @@ export default function StoryBook({
     if (position.focus) requestFocus(position.focus);
   }
 
+  // Moves the displayed position to a spread, focusing its last Scene Leaf
+  // (or the Cover, if it has none) the way every turn — button-driven or
+  // direct-manipulation — settles focus. Shared by `turn` and
+  // `handleUserTurn` below, which differ only in whether the move still
+  // needs an animation (a button turn does; a direct-manipulation turn has
+  // already played out on screen by the time the engine reports it).
+  function moveToSpread(nextSpreadIndex: number, animate: boolean) {
+    const nextSpread = resolveLeafSpread(leaves, nextSpreadIndex, layout);
+    const target = nextSpread ? lastSceneLeaf(nextSpread) : null;
+    applyMove(
+      nextSpreadIndex,
+      animate,
+      target ? { leafKey: target.scene.id, scroll: "instant" } : null
+    );
+  }
+
+  // The one path a direct-manipulation turn (drag, swipe, corner click) has
+  // back into the app: the engine reports where it landed as a leaf index,
+  // translated here to a spread index. A landing that doesn't move the
+  // spread (a fold released back to where it started) is a no-op, not a
+  // fresh position.
+  function handleUserTurn(pageIndex: number) {
+    const nextSpreadIndex = spreadIndexAtLeafIndex(leaves, layout, pageIndex);
+    if (nextSpreadIndex === null || nextSpreadIndex === spreadIndex) return;
+    moveToSpread(nextSpreadIndex, false);
+  }
+
   // The engine is driven imperatively to match `position` — never the other
   // way around. Guarded by the engine's own current page so a render caused
   // by something other than a position change (a leaf's content changing,
-  // say) never re-issues a redundant turn.
+  // say) never re-issues a redundant turn, and so a direct-manipulation turn
+  // already reflected in `position` (via `handleUserTurn`) is not re-sent
+  // back at the engine that just produced it.
   useEffect(() => {
-    const engine = pageFlipHandleRef.current?.getPageFlip();
-    if (!engine) return;
+    const handle = pageFlipHandleRef.current;
+    if (!handle) return;
     const resolved = resolveLeafSpread(leaves, position.spreadIndex, layout);
     if (!resolved) return;
     const targetPageIndex = leafPageIndex(resolved.leaves[0]);
-    if (engine.getCurrentPageIndex() === targetPageIndex) return;
+    if (handle.getCurrentPageIndex() === targetPageIndex) return;
     if (position.animate && !reducedMotion) {
-      engine.flip(targetPageIndex);
+      handle.flip(targetPageIndex);
     } else {
-      engine.turnToPage(targetPageIndex);
+      handle.turnToPage(targetPageIndex);
     }
   }, [position, leaves, layout, reducedMotion]);
 
@@ -548,14 +581,7 @@ export default function StoryBook({
   const spread = resolvedSpread;
 
   function turn(direction: LeafTurn) {
-    const next = turnLeafSpread(leaves, spreadIndex, layout, direction);
-    const nextSpread = resolveLeafSpread(leaves, next, layout);
-    const target = nextSpread ? lastSceneLeaf(nextSpread) : null;
-    applyMove(
-      next,
-      true,
-      target ? { leafKey: target.scene.id, scroll: "instant" } : null
-    );
+    moveToSpread(turnLeafSpread(leaves, spreadIndex, layout, direction), true);
   }
 
   const displayedSceneIds = new Set(
@@ -609,6 +635,7 @@ export default function StoryBook({
           ref={pageFlipHandleRef}
           leaves={leaves}
           onSettle={handleSettle}
+          onUserTurn={handleUserTurn}
           settings={{
             width: dims.width,
             height: dims.height,
@@ -620,6 +647,19 @@ export default function StoryBook({
             // `blockWidth < minWidth * 2`) can never disagree with it.
             usePortrait: layout === "single",
             startPage: leafPageIndex(spread.leaves[0]),
+            // `useMouseEvents` off under reduced motion is what actually
+            // disables dragging, swiping and the corner peek: the engine
+            // only attaches its pointer/touch listeners when it's on
+            // (page-flip's `UI.setHandlers`), so `showPageCorners` and
+            // `swipeDistance` below are moot whenever this is false — a
+            // child who asked for less motion must not be able to start a
+            // page fall by accident (plans/page-flip-book.md,
+            // "Accessibility"). The buttons below the book stay the
+            // accessible, always-on path regardless.
+            useMouseEvents: !reducedMotion,
+            showPageCorners: true,
+            swipeDistance: 30,
+            mobileScrollSupport: true,
           }}
         >
           {leaves.map((leaf) =>

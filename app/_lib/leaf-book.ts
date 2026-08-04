@@ -198,6 +198,30 @@ export function sceneAtLeafIndex(
 }
 
 /**
+ * The spread index that holds the leaf at `leafIndex` (the page-number space
+ * the flip engine reports its position in via `leafPageIndex`), or null for
+ * an out-of-range index. The reverse of resolving a scene to a spread index,
+ * needed to translate a direct-manipulation turn — the child dragged, swiped
+ * or corner-clicked the book — back into the app's displayed position, since
+ * the engine reports where it landed as a leaf index rather than a scene id.
+ */
+export function spreadIndexAtLeafIndex(
+  leaves: readonly Leaf[],
+  layout: LeafLayout,
+  leafIndex: number
+): number | null {
+  if (leafIndex < 0 || leafIndex >= leaves.length) return null;
+
+  const spreads = groupIntoSpreads(leaves, layout);
+  let consumed = 0;
+  for (let spreadIndex = 0; spreadIndex < spreads.length; spreadIndex++) {
+    consumed += spreads[spreadIndex].length;
+    if (leafIndex < consumed) return spreadIndex;
+  }
+  return null;
+}
+
+/**
  * The spread index that displays the given scene, in the given layout, or
  * null when the scene is not in this book.
  */
@@ -210,14 +234,7 @@ export function findSceneSpreadIndex(
     (leaf) => leaf.kind === "scene" && leaf.scene.id === sceneId
   );
   if (leafIndex === -1) return null;
-
-  const spreads = groupIntoSpreads(leaves, layout);
-  let consumed = 0;
-  for (let spreadIndex = 0; spreadIndex < spreads.length; spreadIndex++) {
-    consumed += spreads[spreadIndex].length;
-    if (leafIndex < consumed) return spreadIndex;
-  }
-  return null;
+  return spreadIndexAtLeafIndex(leaves, layout, leafIndex);
 }
 
 /**
