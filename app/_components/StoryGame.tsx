@@ -1540,7 +1540,7 @@ export default function StoryGame({
             : null;
 
     return (
-      <div className="sf-reading-canvas flex-1 px-4 py-10 sm:px-6 sm:py-12">
+      <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
         {celebrate && <Confetti />}
         <main className="mx-auto w-full max-w-6xl">
           <p aria-live="polite" className="sr-only">

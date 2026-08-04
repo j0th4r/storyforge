@@ -15,7 +15,6 @@ colors:
   paper: "#fdf6e7"
   paper-deep: "#f4e8cf"
   paper-edge: "#ecdec2"
-  reading-canvas: "#f3ead9"
   story-ink: "#3f3527"
   story-sepia: "#8a6d45"
   story-rule: "#e2d3b4"
@@ -166,7 +165,7 @@ components:
 
 **Creative North Star: "The Bedtime Storybook"**
 
-StoryForge looks like a picture book that happens to be running in a browser. The app around the story is indigo on a pale blue canvas; the story itself is an open book — one sheet of cream paper folded down the middle, the scene read before on the left page and the scene being read on the right, set in a warm serif at read-aloud size. The reading page is warmed so the book belongs to it rather than looking pasted onto a cold screen. The child is reading a book, and the interface's job is to hand them the next page.
+StoryForge looks like a picture book that happens to be running in a browser. The app around the story is indigo on a pale blue canvas; the story itself is an open book — one sheet of cream paper folded down the middle, the scene read before on the left page and the scene being read on the right, set in a warm serif at read-aloud size. The book sits on the same pale blue canvas as the rest of the app; its own page shadows and edges are what keep it from reading as pasted on. The child is reading a book, and the interface's job is to hand them the next page.
 
 The personality is warm, round, and slightly toy-like without tipping into chaos. Baloo 2 gives every heading a soft bounce; Nunito keeps app copy calm and legible for a five-year-old; Lora speaks the story itself on paper. Gold is the only voice that says "act": buttons, the progress bar, the highlight on the child's own words. Everything structural is indigo, so gold never has to compete. Motion is playful on purpose, including an overshoot easing curve, but it is always short, always in service of "something just arrived", and it fully collapses under `prefers-reduced-motion`.
 
@@ -200,7 +199,7 @@ A cool indigo-blue world lit by a single warm gold, with a small set of semantic
 ### Neutral
 - **Daydream Blue** (`#eef4ff`): the page canvas the whole app sits on. Never a card background.
 - **Page White** (`#ffffff`): every card, form, and panel outside the book. White means "content lives here".
-- **Paper** (`#fdf6e7`): the book's paper, and the book's alone. **Paper Deep** (`#f4e8cf`) and **Paper Edge** (`#ecdec2`) are the two stacked page edges beneath it, and **Reading Canvas** (`#f3ead9`) is the warmed background the story reader sits on so the book does not read as pasted on.
+- **Paper** (`#fdf6e7`): the book's paper, and the book's alone. **Paper Deep** (`#f4e8cf`) and **Paper Edge** (`#ecdec2`) are the two stacked page edges beneath it. The story reader sits on Daydream Blue like every other page; the book's own edges and shadows keep it from reading as pasted on.
 - **Story Ink** (`#3f3527`): story prose on paper, at 18-20px on a 36-40px line, and the raised initial. **Story Sepia** (`#8a6d45`) carries everything on the reading page that is not the story — the scene label, the decision that led here, "The End", the page count, and "A story starring {name}" above the book. **Story Rule** (`#e2d3b4`) is the hairline that separates them, and the offset shadow behind the raised initial.
 - **Reading Ink** (`#1e293b`): long-form prose outside the book.
 - **Quiet Slate** (`#475569`) for supporting body copy; **Meta Slate** (`#64748b`) for timestamps, counts, and question position.
@@ -319,7 +318,7 @@ The one non-rectilinear form in the system is the four-point sparkle star (`clip
 - **Links:** bold Storybook Indigo, hover lightens to `indigo-600`, hidden below `sm` where only the brand and the gold "Start a story" pill remain.
 
 ### The Book (signature)
-The system's defining component. One 8px Paper sheet, not two cards: a two-column grid with no gap between the pages, so the gutter can be a shading of the paper itself. The gutter is a horizontal gradient darkening to `rgba(92,66,30,0.26)` at the centre line and fading out 3.5rem either side; the outer edges are softened by inset shadows and lit by a white radial sheen from above; two barely-blurred offset shadows in Paper Deep and Paper Edge are the pages not yet reached, over a soft warm drop shadow. The whole book sits on the Reading Canvas.
+The system's defining component. One 8px Paper sheet, not two cards: a two-column grid with no gap between the pages, so the gutter can be a shading of the paper itself. The gutter is a horizontal gradient darkening to `rgba(92,66,30,0.26)` at the centre line and fading out 3.5rem either side; the outer edges are softened by inset shadows and lit by a white radial sheen from above; two barely-blurred offset shadows in Paper Deep and Paper Edge are the pages not yet reached, over a soft warm drop shadow. The whole book sits on Daydream Blue, same as the rest of the app.
 
 Each page is padded 24px rising to 36px and carries, in order: the decision that led here as centered Story Sepia serif italic behind a `❧`; the scene's map label as an uppercase Baloo 2 eyebrow with `0.18em` tracking between two Story Rule hairlines; the prose; and, on an ending, a centered `❦` above "The End" in serif italic. Prose is Story Ink Lora at 1.125-1.25rem on a 36-40px line, with the child's verbatim answers wrapped in `<mark>` elements at `amber-200/80` on `amber-900` — deepened from the Highlight Amber wash so it still reads as a highlight against cream. The opening scene's first letter is the Raised Initial; it is split out in the markup rather than left to `::first-letter`, because that letter is usually the child's own name and has to be able to grow inside the amber highlight. A page takes `tabIndex={-1}`, receives focus when the displayed spread changes, and scrolls into view with `scroll-mt-24`.
 
