@@ -25,6 +25,7 @@ import {
   type LeafSpread,
   type LeafTurn,
 } from "../_lib/leaf-book";
+import { useBookLayout } from "../_lib/use-book-layout";
 import PageFlipBook, {
   type PageFlipBookHandle,
 } from "../_lib/vendor/react-pageflip/PageFlipBook";
@@ -39,10 +40,17 @@ const REWRITE_NOTICE_DURATION_MS = 6000;
 const REFORM_ANIMATION_DURATION_MS = 900;
 
 type LeafScene = Extract<Leaf, { kind: "scene" }>;
+type LeafChoices = Extract<Leaf, { kind: "choices" }>;
 
-/** The key a Leaf is registered and focused under: `"cover"` or a scene id. */
+/**
+ * The key a Leaf is registered and focused under: `"cover"`, a scene id, or
+ * a scene id suffixed for its Choices Page — the two leaves face each other
+ * but are never the same leaf, so they must never share a key.
+ */
 function leafKey(leaf: Leaf): string {
-  return leaf.kind === "cover" ? "cover" : leaf.scene.id;
+  if (leaf.kind === "cover") return "cover";
+  if (leaf.kind === "choices") return `${leaf.scene.id}-choices`;
+  return leaf.scene.id;
 }
 
 type FocusTarget = { leafKey: string; scroll: "smooth" | "instant" };
@@ -75,25 +83,6 @@ function usePrefersReducedMotion(): boolean {
   }, []);
 
   return reduced;
-}
-
-// Matches the `lg` breakpoint the rest of the reading surface already turns
-// on (Story Paths collapses to a disclosure below it, the two-column layout
-// becomes one column below it).
-const SPREAD_MEDIA_QUERY = "(min-width: 1024px)";
-
-function useBookLayout(): LeafLayout {
-  const [layout, setLayout] = useState<LeafLayout>("spread");
-
-  useEffect(() => {
-    const query = window.matchMedia(SPREAD_MEDIA_QUERY);
-    const update = () => setLayout(query.matches ? "spread" : "single");
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-
-  return layout;
 }
 
 /**
@@ -241,6 +230,102 @@ const SceneLeaf = forwardRef<
   );
 });
 
+/**
+ * A Choices Page turned back to: a record of the decision already made, not
+ * live controls (CONTEXT.md, "Choices Page"; plans/page-flip-book.md,
+ * "Accessibility") — a child looking back through their story must not be
+ * able to rewrite it by touching it, so this renders no buttons at all.
+ * Every choice the scene ever offered is listed (not just the suggested
+ * pair), since the taken one may be the custom idea the child wrote in, or
+ * "Finish this adventure".
+ */
+function ChoicesRecord({ leaf }: { leaf: LeafChoices }) {
+  return (
+    <div>
+      <div className="mb-5 flex items-center gap-3">
+        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
+        <h2 className="font-display text-sm font-bold uppercase tracking-[0.18em] text-story-sepia">
+          What happened next
+        </h2>
+        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
+      </div>
+      <ul className="grid gap-3">
+        {leaf.scene.choices.map((choice) => {
+          const wasTaken = choice.id === leaf.takenChoiceId;
+          return (
+            <li
+              key={choice.id}
+              className={`rounded-lg border-2 px-5 py-4 text-center font-story text-lg ${
+                wasTaken
+                  ? "border-amber-400 bg-amber-50 text-story-ink"
+                  : "border-story-rule text-story-sepia"
+              }`}
+            >
+              <span className="[overflow-wrap:anywhere]">{choice.label}</span>
+              {wasTaken && (
+                <span className="mt-1 block text-sm font-semibold text-story-sepia">
+                  <span aria-hidden="true">❧ </span>
+                  You chose this
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The Choices Page facing a Scene (CONTEXT.md). Only exists in `spread`
+ * layout. The live decision point — the current scene's Choices Page — shows
+ * `liveContent` (the same choices, pending-write and ending markup StoryGame
+ * renders below the book in `single` layout); every other Choices Page is a
+ * turned-back-to record. The interactive content is wrapped in a zone that
+ * stops pointer events from reaching the flip engine, which otherwise claims
+ * them to drive dragging — a text input inside would not reliably receive
+ * touch otherwise (plans/page-flip-book.md, "Interaction"). Drag still works
+ * from this Leaf's own margins and corners, outside the wrapped zone.
+ */
+const ChoicesLeaf = forwardRef<
+  HTMLElement,
+  {
+    leaf: LeafChoices;
+    isCurrent: boolean;
+    liveContent: React.ReactNode;
+    inert: boolean;
+    domRef: (el: HTMLElement | null) => void;
+  }
+>(function ChoicesLeaf({ leaf, isCurrent, liveContent, inert, domRef }, forwardedRef) {
+  function stopForEngine(event: React.SyntheticEvent) {
+    event.stopPropagation();
+  }
+
+  return (
+    <div
+      ref={mergeLeafRefs(forwardedRef, domRef)}
+      inert={inert}
+      data-leaf-key={`${leaf.scene.id}-choices`}
+      aria-label={
+        isCurrent ? "What happens next" : "Choices Page — already decided"
+      }
+      className="sf-leaf h-full overflow-y-auto p-6 sm:p-9"
+    >
+      {isCurrent ? (
+        <div
+          onPointerDown={stopForEngine}
+          onPointerMove={stopForEngine}
+          onTouchStart={stopForEngine}
+        >
+          {liveContent}
+        </div>
+      ) : (
+        <ChoicesRecord leaf={leaf} />
+      )}
+    </div>
+  );
+});
+
 function PageTurnButton({
   label,
   disabled,
@@ -305,12 +390,21 @@ export default function StoryBook({
   story,
   newSceneId,
   navigatedSceneId,
+  choicesContent,
 }: {
   story: BranchingStory;
   /** A scene Sparkle has just finished writing, or null. */
   newSceneId: string | null;
   /** A scene the child has just jumped to from Story Paths, or null. */
   navigatedSceneId: string | null;
+  /**
+   * The live choices, pending-write, or ending markup for the current scene
+   * — the same content StoryGame renders below the book in `single` layout.
+   * Placed on the current scene's Choices Page in `spread` layout instead;
+   * ignored below the tablet breakpoint, where there is no Choices Page to
+   * hold it (CONTEXT.md).
+   */
+  choicesContent: React.ReactNode;
 }) {
   const layout = useBookLayout();
   const reducedMotion = usePrefersReducedMotion();
@@ -548,7 +642,7 @@ export default function StoryBook({
     if (!handle) return;
     const resolved = resolveLeafSpread(leaves, position.spreadIndex, layout);
     if (!resolved) return;
-    const targetPageIndex = leafPageIndex(resolved.leaves[0]);
+    const targetPageIndex = leafPageIndex(resolved.leaves[0], layout);
     if (handle.getCurrentPageIndex() === targetPageIndex) return;
     if (position.animate && !reducedMotion) {
       handle.flip(targetPageIndex);
@@ -608,7 +702,7 @@ export default function StoryBook({
   }
 
   const currentScenePosition = scenePositionInSpread(spread);
-  const sceneCount = leaves.length - 1;
+  const sceneCount = leaves.filter((leaf) => leaf.kind === "scene").length;
   const counterLabel =
     currentScenePosition === null
       ? `Cover — ${sceneCount} page${sceneCount === 1 ? "" : "s"}`
@@ -646,7 +740,7 @@ export default function StoryBook({
             // width-based portrait switch (`page-flip`'s
             // `blockWidth < minWidth * 2`) can never disagree with it.
             usePortrait: layout === "single",
-            startPage: leafPageIndex(spread.leaves[0]),
+            startPage: leafPageIndex(spread.leaves[0], layout),
             // `useMouseEvents` off under reduced motion is what actually
             // disables dragging, swiping and the corner peek: the engine
             // only attaches its pointer/touch listeners when it's on
@@ -662,19 +756,38 @@ export default function StoryBook({
             mobileScrollSupport: true,
           }}
         >
-          {leaves.map((leaf) =>
-            leaf.kind === "cover" ? (
-              <CoverLeaf
-                key="cover"
-                title={story.title}
-                starring={story.answers.name}
-                inert={hiddenKeys.has("cover")}
-                domRef={(el) => {
-                  if (el) leafDomRefs.current.set("cover", el);
-                  else leafDomRefs.current.delete("cover");
-                }}
-              />
-            ) : (
+          {leaves.map((leaf) => {
+            if (leaf.kind === "cover") {
+              return (
+                <CoverLeaf
+                  key="cover"
+                  title={story.title}
+                  starring={story.answers.name}
+                  inert={hiddenKeys.has("cover")}
+                  domRef={(el) => {
+                    if (el) leafDomRefs.current.set("cover", el);
+                    else leafDomRefs.current.delete("cover");
+                  }}
+                />
+              );
+            }
+            if (leaf.kind === "choices") {
+              const key = leafKey(leaf);
+              return (
+                <ChoicesLeaf
+                  key={key}
+                  leaf={leaf}
+                  isCurrent={leaf.scene.id === story.currentNodeId}
+                  liveContent={choicesContent}
+                  inert={hiddenKeys.has(key)}
+                  domRef={(el) => {
+                    if (el) leafDomRefs.current.set(key, el);
+                    else leafDomRefs.current.delete(key);
+                  }}
+                />
+              );
+            }
+            return (
               <SceneLeaf
                 key={leaf.scene.id}
                 leaf={leaf}
@@ -685,8 +798,8 @@ export default function StoryBook({
                   else leafDomRefs.current.delete(leaf.scene.id);
                 }}
               />
-            )
-          )}
+            );
+          })}
         </PageFlipBook>
 
         {reformAnim && (

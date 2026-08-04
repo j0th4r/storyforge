@@ -5,8 +5,11 @@ import {
 } from "./branching-story";
 
 /**
- * One physical leaf of the book — the Cover, or a Scene. Distinct from a
- * scene's position in the story: see `scenePosition` below.
+ * One physical leaf of the book — the Cover, a Scene, or that Scene's
+ * Choices Page (CONTEXT.md). Distinct from a scene's position in the story:
+ * see `scenePosition` below. A Choices Page only exists in `spread` layout
+ * (see `LeafLayout`); below the tablet breakpoint choices render below the
+ * book instead, so the `single` layout never produces one.
  */
 export type Leaf =
   | { readonly kind: "cover" }
@@ -15,14 +18,31 @@ export type Leaf =
       readonly scene: SceneNode;
       /** Zero-based position along the active path — a scene count, not a leaf count. */
       readonly scenePosition: number;
+    }
+  | {
+      readonly kind: "choices";
+      /** The scene these choices follow — the leaf this Choices Page faces. */
+      readonly scene: SceneNode;
+      readonly scenePosition: number;
+      /**
+       * The id of the choice already taken to move on from this scene, or
+       * null when this scene has no successor on the path yet — the live
+       * decision point, which is always the current scene (Active Path,
+       * CONTEXT.md, never extends past it). A non-null value marks this
+       * Choices Page as a record of a decision already made.
+       */
+      readonly takenChoiceId: string | null;
     };
 
 /**
- * Above the tablet breakpoint a spread holds two leaves; below it, one. Leaf
- * composition does not vary by layout yet: Choices Pages, which will make
- * the spread layout's leaves diverge from the single layout's, have not
- * landed (they are a later ticket). `layout` is threaded through the model
- * now so callers do not need to change shape when Choices Pages arrive.
+ * Above the tablet breakpoint a spread holds two leaves; below it, one, and
+ * the two layouts compose different leaves, not just different sizes of the
+ * same ones (plans/page-flip-book.md). In `spread` layout, a Scene is
+ * followed immediately by its Choices Page — the Cover plus alternating
+ * Scenes and Choices Pages always pairs exactly, with no leaf ever left
+ * over. In `single` layout there are no Choices Pages at all: choices render
+ * below the book instead, so a child's controls are never buried behind a
+ * page turn on a phone.
  */
 export type LeafLayout = "spread" | "single";
 
@@ -49,10 +69,11 @@ export type LeafMove = LeafTurn | "jump";
 
 /**
  * Derives the book's leaves from the adventure's active path: the Cover
- * first, then one Scene leaf per scene on the path (the opening scene first,
- * the scene at `nodeId` last — including an ending, which is simply the last
- * scene on a finished path). Returns null when the path cannot be resolved,
- * the same condition `getActivePath` reports.
+ * first, then, per scene on the path (the opening scene first, the scene at
+ * `nodeId` last — including an ending, which is simply the last scene on a
+ * finished path), a Scene leaf and, in `spread` layout only, its facing
+ * Choices Page. Returns null when the path cannot be resolved, the same
+ * condition `getActivePath` reports.
  */
 export function getLeaves(
   story: BranchingStory,
@@ -61,26 +82,38 @@ export function getLeaves(
 ): Leaf[] | null {
   const path = getActivePath(story, nodeId);
   if (!path) return null;
-  // See the `LeafLayout` doc comment above: composition is identical in
-  // both layouts at this stage, so `layout` goes unused here.
-  return [
-    { kind: "cover" },
-    ...path.map((scene, scenePosition) => ({
-      kind: "scene" as const,
-      scene,
-      scenePosition,
-    })),
-  ];
+
+  if (layout === "single") {
+    return [
+      { kind: "cover" },
+      ...path.map((scene, scenePosition) => ({
+        kind: "scene" as const,
+        scene,
+        scenePosition,
+      })),
+    ];
+  }
+
+  const leaves: Leaf[] = [{ kind: "cover" }];
+  path.forEach((scene, scenePosition) => {
+    leaves.push({ kind: "scene", scene, scenePosition });
+    const nextScene = path[scenePosition + 1];
+    const takenChoiceId = nextScene
+      ? (scene.choices.find((choice) => choice.childId === nextScene.id)
+          ?.id ?? null)
+      : null;
+    leaves.push({ kind: "choices", scene, scenePosition, takenChoiceId });
+  });
+  return leaves;
 }
 
 /**
  * Groups leaves into the spreads a layout displays. In `single` layout every
  * leaf is its own spread. In `spread` layout the Cover is never paired with a
  * Scene (CONTEXT.md), so it forms a spread on its own; the remaining leaves
- * pair up two at a time. Whenever the leaves after the Cover are odd in
- * number, the final spread holds a single, unpartnered leaf, shown alone —
- * a known, temporary artefact that resolves once Choices Pages land and every
- * scene gains a facing leaf of its own.
+ * pair up two at a time — always exactly, since a Scene and its Choices Page
+ * are pushed together in `getLeaves`, leaving an even count after the Cover
+ * in every state. No leaf is ever left without a partner.
  */
 function groupIntoSpreads(
   leaves: readonly Leaf[],
@@ -179,13 +212,18 @@ export function findSceneLeaf(
 
 /**
  * A leaf's own index in the book, per `getLeaves`'s fixed construction: the
- * Cover is leaf 0, and a scene at active-path position `p` is leaf `p + 1`.
- * This is the page number the flip engine's imperative API (`turnToPage`,
- * `flip`) takes — the one place that arithmetic is named, so a caller never
- * re-derives it by hand.
+ * Cover is leaf 0. In `single` layout a scene at active-path position `p` is
+ * leaf `p + 1`. In `spread` layout a scene at position `p` is leaf `2p + 1`
+ * and its Choices Page is leaf `2p + 2`. This is the page number the flip
+ * engine's imperative API (`turnToPage`, `flip`) takes — the one place that
+ * arithmetic is named, so a caller never re-derives it by hand.
  */
-export function leafPageIndex(leaf: Leaf): number {
-  return leaf.kind === "cover" ? 0 : leaf.scenePosition + 1;
+export function leafPageIndex(leaf: Leaf, layout: LeafLayout): number {
+  if (leaf.kind === "cover") return 0;
+  if (layout === "single") return leaf.scenePosition + 1;
+  return leaf.kind === "scene"
+    ? 2 * leaf.scenePosition + 1
+    : 2 * leaf.scenePosition + 2;
 }
 
 /** The scene on a given leaf index, or null for the Cover or an out-of-range index. */
@@ -250,6 +288,7 @@ export function scenePositionInSpread(spread: LeafSpread): number | null {
 
 function sameLeaf(a: Leaf, b: Leaf): boolean {
   if (a.kind === "cover" || b.kind === "cover") return a.kind === b.kind;
+  if (a.kind !== b.kind) return false;
   return a.scene.id === b.scene.id;
 }
 

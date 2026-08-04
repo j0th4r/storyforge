@@ -20,6 +20,7 @@ import {
   type StoryChoice,
 } from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
+import { useBookLayout } from "../_lib/use-book-layout";
 import {
   loadStory,
   readStoryLibrary,
@@ -266,6 +267,7 @@ export default function StoryGame({
 }) {
   const router = useRouter();
   const category = getCategory(slug)!;
+  const layout = useBookLayout();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   // Starts on "questions" (or "restoring" for a saved-story link) so the
@@ -1539,6 +1541,52 @@ export default function StoryGame({
             ? "This path is almost full. Finish this adventure to give it a satisfying ending."
             : null;
 
+    const choicesContent = (
+      <>
+        {pending && (
+          <PendingScene
+            choiceLabel={inlineGeneration.choiceLabel}
+            onCancel={cancelInlineGeneration}
+          />
+        )}
+
+        {currentNode.isEnding ? (
+          <div className="mt-8 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-6 text-center">
+            <p className="font-display text-xl font-bold text-emerald-800">
+              This path has reached its ending!
+            </p>
+            <p className="mt-2 text-emerald-700">
+              Explore Story Paths to revisit an earlier decision and
+              discover another ending.
+            </p>
+          </div>
+        ) : (
+          <StoryChoices
+            key={currentNode.id}
+            node={currentNode}
+            pending={pending}
+            error={inlineError}
+            customChoiceError={customChoiceError}
+            finishError={finishError}
+            canRewrite={canRewriteCurrentNode}
+            rewritePending={isCurrentNodeRewritePending}
+            rewriteError={currentNodeRewriteError}
+            canGenerateContinuation={canGenerateContinuation}
+            canGenerateEnding={canGenerateEnding}
+            limitMessage={limitMessage}
+            onChoose={chooseSuggestion}
+            onRetry={retryContinuation}
+            onSubmitCustomChoice={submitCustomChoice}
+            onFinish={finishAdventure}
+            onRetryFinish={retryFinish}
+            onRewrite={() => void generateRewrite(currentNode.id)}
+            onRetryRewrite={retryRewrite}
+            onCancelRewrite={cancelRewrite}
+          />
+        )}
+      </>
+    );
+
     return (
       <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
         {celebrate && <Confetti />}
@@ -1588,49 +1636,15 @@ export default function StoryGame({
                 story={story}
                 newSceneId={newSceneId}
                 navigatedSceneId={navigatedSceneId}
+                choicesContent={choicesContent}
               />
 
-              {pending && (
-                <PendingScene
-                  choiceLabel={inlineGeneration.choiceLabel}
-                  onCancel={cancelInlineGeneration}
-                />
-              )}
-
-              {currentNode.isEnding ? (
-                <div className="mt-8 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-6 text-center">
-                  <p className="font-display text-xl font-bold text-emerald-800">
-                    This path has reached its ending!
-                  </p>
-                  <p className="mt-2 text-emerald-700">
-                    Explore Story Paths to revisit an earlier decision and
-                    discover another ending.
-                  </p>
-                </div>
-              ) : (
-                <StoryChoices
-                  key={currentNode.id}
-                  node={currentNode}
-                  pending={pending}
-                  error={inlineError}
-                  customChoiceError={customChoiceError}
-                  finishError={finishError}
-                  canRewrite={canRewriteCurrentNode}
-                  rewritePending={isCurrentNodeRewritePending}
-                  rewriteError={currentNodeRewriteError}
-                  canGenerateContinuation={canGenerateContinuation}
-                  canGenerateEnding={canGenerateEnding}
-                  limitMessage={limitMessage}
-                  onChoose={chooseSuggestion}
-                  onRetry={retryContinuation}
-                  onSubmitCustomChoice={submitCustomChoice}
-                  onFinish={finishAdventure}
-                  onRetryFinish={retryFinish}
-                  onRewrite={() => void generateRewrite(currentNode.id)}
-                  onRetryRewrite={retryRewrite}
-                  onCancelRewrite={cancelRewrite}
-                />
-              )}
+              {/* Above the tablet breakpoint the current scene's Choices
+                  Page carries this content instead (StoryBook, via
+                  `choicesContent`) — a child's controls must not be buried
+                  behind a page turn on a phone, so they stay below the book
+                  only in `single` layout (plans/page-flip-book.md). */}
+              {layout === "single" && choicesContent}
             </div>
 
             <StoryPaths

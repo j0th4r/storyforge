@@ -94,18 +94,55 @@ function isSceneLeaf(
   return leaf.kind === "scene";
 }
 
+function isChoicesLeaf(
+  leaf: Leaf
+): leaf is Extract<Leaf, { kind: "choices" }> {
+  return leaf.kind === "choices";
+}
+
 describe("getLeaves", () => {
   it.each(LAYOUTS)(
-    "puts the Cover first and one Leaf per Scene after it, in %s layout",
+    "puts the Cover first and one Scene leaf per Scene after it, in %s layout",
     (layout) => {
       const leaves = getLeaves(growPath(buildOpeningStory(), 3), layout);
 
       expect(leaves?.[0]).toEqual({ kind: "cover" });
       expect(
-        leaves?.slice(1).map((leaf) => isSceneLeaf(leaf) && leaf.scene.id)
+        leaves?.filter(isSceneLeaf).map((leaf) => leaf.scene.id)
       ).toEqual(["scene-1", "scene-2", "scene-3", "scene-4"]);
     }
   );
+
+  it("interleaves each Scene with its own Choices Page, in spread layout", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 2), "spread")!;
+
+    expect(leaves.map((leaf) => leaf.kind)).toEqual([
+      "cover",
+      "scene",
+      "choices",
+      "scene",
+      "choices",
+      "scene",
+      "choices",
+    ]);
+    leaves.slice(1).forEach((leaf) => {
+      if (leaf.kind === "scene" || leaf.kind === "choices") {
+        expect(leaf.scene).toBeDefined();
+      }
+    });
+  });
+
+  it("produces no Choices Pages at all, in single layout", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 2), "single")!;
+
+    expect(leaves.some((leaf) => leaf.kind === "choices")).toBe(false);
+    expect(leaves.map((leaf) => leaf.kind)).toEqual([
+      "cover",
+      "scene",
+      "scene",
+      "scene",
+    ]);
+  });
 
   it.each(LAYOUTS)(
     "numbers scene position along the path, opening scene first, in %s layout",
@@ -124,7 +161,7 @@ describe("getLeaves", () => {
     }
   );
 
-  it("gives a fresh adventure just the Cover and the opening scene", () => {
+  it("gives a fresh adventure just the Cover, the opening scene, and its Choices Page", () => {
     const leaves = getLeaves(buildOpeningStory(), "spread");
 
     expect(leaves).toEqual([
@@ -134,22 +171,34 @@ describe("getLeaves", () => {
         scenePosition: 0,
         scene: expect.objectContaining({ id: "scene-1" }),
       }),
+      expect.objectContaining({
+        kind: "choices",
+        scenePosition: 0,
+        takenChoiceId: null,
+        scene: expect.objectContaining({ id: "scene-1" }),
+      }),
     ]);
   });
 
-  it("includes the ending as an ordinary scene leaf", () => {
+  it("includes the ending as an ordinary scene leaf, with its own Choices Page", () => {
     const story = finishStory(growPath(buildOpeningStory(), 2));
     const leaves = getLeaves(story, "spread")!;
 
-    const last = leaves[leaves.length - 1];
-    expect(isSceneLeaf(last) && last.scene.isEnding).toBe(true);
-    expect(isSceneLeaf(last) && last.scene.id).toBe("scene-ending");
+    const lastScene = leaves.filter(isSceneLeaf).at(-1)!;
+    expect(lastScene.scene.isEnding).toBe(true);
+    expect(lastScene.scene.id).toBe("scene-ending");
+
+    const lastChoices = leaves.filter(isChoicesLeaf).at(-1)!;
+    expect(lastChoices.scene.id).toBe("scene-ending");
+    expect(lastChoices.takenChoiceId).toBeNull();
   });
 
-  it("composes the same leaves in both layouts at this stage", () => {
+  it("has twice as many leaves after the Cover in spread layout as in single layout", () => {
     const story = growPath(buildOpeningStory(), 4);
 
-    expect(getLeaves(story, "spread")).toEqual(getLeaves(story, "single"));
+    expect(getLeaves(story, "spread")!.length - 1).toBe(
+      2 * (getLeaves(story, "single")!.length - 1)
+    );
   });
 
   it("follows the path to an explicitly requested scene rather than the current one", () => {
@@ -187,16 +236,22 @@ describe("scene <-> leaf mapping", () => {
     expect(findSceneLeaf(leaves, "scene-ending")).toBeNull();
   });
 
-  it.each(LAYOUTS)(
-    "finds the scene at a leaf index, in %s layout",
-    (layout) => {
-      const leaves = getLeaves(growPath(buildOpeningStory(), 3), layout)!;
+  it("finds the scene at a leaf index, in spread layout", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 3), "spread")!;
 
-      expect(sceneAtLeafIndex(leaves, 0)).toBeNull(); // the Cover
-      expect(sceneAtLeafIndex(leaves, 1)?.id).toBe("scene-1");
-      expect(sceneAtLeafIndex(leaves, 4)?.id).toBe("scene-4");
-    }
-  );
+    expect(sceneAtLeafIndex(leaves, 0)).toBeNull(); // the Cover
+    expect(sceneAtLeafIndex(leaves, 1)?.id).toBe("scene-1"); // scene-1
+    expect(sceneAtLeafIndex(leaves, 2)).toBeNull(); // scene-1's Choices Page
+    expect(sceneAtLeafIndex(leaves, 7)?.id).toBe("scene-4"); // scene-4
+  });
+
+  it("finds the scene at a leaf index, in single layout", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 3), "single")!;
+
+    expect(sceneAtLeafIndex(leaves, 0)).toBeNull(); // the Cover
+    expect(sceneAtLeafIndex(leaves, 1)?.id).toBe("scene-1");
+    expect(sceneAtLeafIndex(leaves, 4)?.id).toBe("scene-4");
+  });
 
   it("returns null for an out-of-range leaf index", () => {
     const leaves = getLeaves(buildOpeningStory(), "spread")!;
@@ -206,13 +261,41 @@ describe("scene <-> leaf mapping", () => {
   });
 });
 
+describe("Choices Page composition", () => {
+  it("marks the taken choice on a scene's Choices Page once a later scene follows it", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 2), "spread")!;
+
+    const firstChoices = leaves.filter(isChoicesLeaf)[0];
+    expect(firstChoices.scene.id).toBe("scene-1");
+    expect(firstChoices.takenChoiceId).toBe("choice-1a");
+  });
+
+  it("leaves takenChoiceId null on the current scene's Choices Page — the live decision point", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 2), "spread")!;
+
+    const lastChoices = leaves.filter(isChoicesLeaf).at(-1)!;
+    expect(lastChoices.scene.id).toBe("scene-3");
+    expect(lastChoices.takenChoiceId).toBeNull();
+  });
+});
+
 describe("leafPageIndex", () => {
-  it("is 0 for the Cover and scenePosition + 1 for a scene", () => {
+  it("is 0 for the Cover, 2p+1 for a scene, and 2p+2 for its Choices Page, in spread layout", () => {
     const leaves = getLeaves(growPath(buildOpeningStory(), 3), "spread")!;
 
-    expect(leafPageIndex(leaves[0])).toBe(0);
-    expect(leafPageIndex(leaves[1])).toBe(1);
-    expect(leafPageIndex(leaves[3])).toBe(3);
+    expect(leafPageIndex(leaves[0], "spread")).toBe(0); // cover
+    expect(leafPageIndex(leaves[1], "spread")).toBe(1); // scene-1
+    expect(leafPageIndex(leaves[2], "spread")).toBe(2); // scene-1's choices
+    expect(leafPageIndex(leaves[3], "spread")).toBe(3); // scene-2
+    expect(leafPageIndex(leaves[4], "spread")).toBe(4); // scene-2's choices
+  });
+
+  it("is 0 for the Cover and scenePosition + 1 for a scene, in single layout", () => {
+    const leaves = getLeaves(growPath(buildOpeningStory(), 3), "single")!;
+
+    expect(leafPageIndex(leaves[0], "single")).toBe(0);
+    expect(leafPageIndex(leaves[1], "single")).toBe(1);
+    expect(leafPageIndex(leaves[3], "single")).toBe(3);
   });
 });
 
@@ -228,28 +311,54 @@ describe("resolveLeafSpread", () => {
     expect(spread.canTurnForward).toBe(true);
   });
 
-  it("pairs the first two scenes into the next spread", () => {
+  it("pairs a scene with its own Choices Page into the next spread", () => {
     const leaves = getLeaves(growPath(buildOpeningStory(), 3), "spread")!;
 
     const spread = resolveLeafSpread(leaves, 1, "spread")!;
 
-    expect(
-      spread.leaves.map((leaf) => isSceneLeaf(leaf) && leaf.scene.id)
-    ).toEqual(["scene-1", "scene-2"]);
+    expect(spread.leaves.map((leaf) => leaf.kind)).toEqual([
+      "scene",
+      "choices",
+    ]);
+    expect(isSceneLeaf(spread.leaves[0]) && spread.leaves[0].scene.id).toBe(
+      "scene-1"
+    );
+    expect(isChoicesLeaf(spread.leaves[1]) && spread.leaves[1].scene.id).toBe(
+      "scene-1"
+    );
     expect(spread.canTurnBack).toBe(true);
     expect(spread.canTurnForward).toBe(true);
   });
 
-  it("shows a final unpartnered scene alone when the pairing leaves one over", () => {
-    // Cover + 3 scenes: spreads are [cover], [1,2], [3] — the last is alone.
-    const leaves = getLeaves(growPath(buildOpeningStory(), 2), "spread")!;
+  it("pairs every scene with its Choices Page, leaving no leaf unpartnered, across a range of path lengths", () => {
+    for (let count = 0; count <= 6; count++) {
+      const leaves = getLeaves(growPath(buildOpeningStory(), count), "spread")!;
+      const spreadCount = resolveLeafSpread(leaves, 0, "spread")!.spreadCount;
 
-    const spread = resolveLeafSpread(leaves, 2, "spread")!;
+      for (let index = 1; index < spreadCount; index++) {
+        const spread = resolveLeafSpread(leaves, index, "spread")!;
+        expect(spread.leaves.map((leaf) => leaf.kind)).toEqual([
+          "scene",
+          "choices",
+        ]);
+      }
+    }
+  });
 
+  it("pairs the ending scene with its Choices Page too", () => {
+    const leaves = getLeaves(finishStory(growPath(buildOpeningStory(), 2)), "spread")!;
+    const spreadCount = resolveLeafSpread(leaves, 0, "spread")!.spreadCount;
+
+    const lastSpread = resolveLeafSpread(leaves, spreadCount - 1, "spread")!;
+
+    expect(lastSpread.leaves.map((leaf) => leaf.kind)).toEqual([
+      "scene",
+      "choices",
+    ]);
     expect(
-      spread.leaves.map((leaf) => isSceneLeaf(leaf) && leaf.scene.id)
-    ).toEqual(["scene-3"]);
-    expect(spread.canTurnForward).toBe(false);
+      isSceneLeaf(lastSpread.leaves[0]) && lastSpread.leaves[0].scene.isEnding
+    ).toBe(true);
+    expect(lastSpread.canTurnForward).toBe(false);
   });
 
   it("shows every leaf on its own spread in single layout, cover included", () => {
@@ -378,13 +487,13 @@ describe("turnLeafSpread and classifySpreadMove", () => {
 });
 
 describe("findSceneSpreadIndex", () => {
-  it("finds the spread that pairs a scene with its neighbour, in spread layout", () => {
+  it("finds the spread that pairs a scene with its own Choices Page, in spread layout", () => {
     const leaves = getLeaves(growPath(buildOpeningStory(), 3), "spread")!;
 
-    // Cover=spread 0, [scene-1,scene-2]=spread 1, [scene-3,scene-4]=spread 2.
+    // Cover=spread 0, [scene-1,choices-1]=spread 1, ... [scene-4,choices-4]=spread 4.
     expect(findSceneSpreadIndex(leaves, "spread", "scene-1")).toBe(1);
-    expect(findSceneSpreadIndex(leaves, "spread", "scene-2")).toBe(1);
-    expect(findSceneSpreadIndex(leaves, "spread", "scene-4")).toBe(2);
+    expect(findSceneSpreadIndex(leaves, "spread", "scene-2")).toBe(2);
+    expect(findSceneSpreadIndex(leaves, "spread", "scene-4")).toBe(4);
   });
 
   it("gives every scene its own spread in single layout", () => {
