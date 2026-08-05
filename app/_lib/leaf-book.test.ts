@@ -539,15 +539,35 @@ describe("spreadIndexAtLeafIndex", () => {
 });
 
 describe("scenePositionInSpread", () => {
+  // The value the tracker's marker consumes (#25): naming the Scene of
+  // whichever Spread is on display, for every position the child can reach —
+  // a Scene, a Spread flipped back to, and the Cover.
+
   it("is null while the Cover alone is on display", () => {
     const leaves = getLeaves(buildOpeningStory(), "spread")!;
 
     expect(scenePositionInSpread(resolveLeafSpread(leaves, 0, "spread")!)).toBeNull();
   });
 
-  it("reports the leading scene's position on a paired spread", () => {
+  it("reports the scene currently being read", () => {
+    const story = growPath(buildOpeningStory(), 3);
+    const leaves = getLeaves(story, "spread")!;
+
+    const currentSpreadIndex = findSceneSpreadIndex(
+      leaves,
+      "spread",
+      story.currentNodeId
+    )!;
+    const spread = resolveLeafSpread(leaves, currentSpreadIndex, "spread")!;
+
+    expect(scenePositionInSpread(spread)).toBe(3);
+  });
+
+  it("reports the leading scene's position on a spread flipped back to", () => {
     const leaves = getLeaves(growPath(buildOpeningStory(), 3), "spread")!;
 
+    // Spread index 1 is the opening scene's spread — earlier than where the
+    // active path (grown by 3) currently sits.
     const spread = resolveLeafSpread(leaves, 1, "spread")!;
 
     expect(scenePositionInSpread(spread)).toBe(0);

@@ -218,6 +218,14 @@ export default function StoryGame({
   // — a real measurement can only be taken from one DOM node, so this must
   // consume StoryBook's value rather than deriving its own.
   const [layout, setLayout] = useState<LeafLayout>("spread");
+  // Told by StoryBook whenever the displayed Spread's Scene changes — the
+  // page the child is actually reading, which can differ from
+  // `story.currentNodeId` while they've flipped back through the book. Fed
+  // to StoryPaths so its marker follows the page on display, never a second,
+  // independently-derived guess at where the child is.
+  const [readingScenePosition, setReadingScenePosition] = useState<
+    number | null
+  >(null);
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   // Starts on "questions" (or "restoring" for a saved-story link) so the
@@ -1521,6 +1529,7 @@ export default function StoryGame({
                 navigatedSceneId={navigatedSceneId}
                 choicesContent={choicesContent}
                 onLayoutChange={setLayout}
+                onReadingScenePositionChange={setReadingScenePosition}
               />
 
               {/* Above the tablet breakpoint the current scene's Choices
@@ -1531,7 +1540,10 @@ export default function StoryGame({
               {layout === "single" && choicesContent}
             </div>
 
-            <StoryPaths story={story} />
+            <StoryPaths
+              story={story}
+              readingScenePosition={readingScenePosition}
+            />
           </div>
         </main>
       </div>

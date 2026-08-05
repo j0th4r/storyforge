@@ -402,6 +402,7 @@ export default function StoryBook({
   navigatedSceneId,
   choicesContent,
   onLayoutChange,
+  onReadingScenePositionChange,
 }: {
   story: BranchingStory;
   /** A scene Sparkle has just finished writing, or null. */
@@ -424,6 +425,14 @@ export default function StoryBook({
    * independently-derived guess.
    */
   onLayoutChange?: (layout: LeafLayout) => void;
+  /**
+   * Told whenever the displayed Spread's Scene changes — the same value
+   * `scenePositionInSpread` already names for the page counter, null while
+   * the Cover alone is on display. One-way: this reports where the child is
+   * reading so StoryGame can hand it to the tracker; the tracker never moves
+   * the book back.
+   */
+  onReadingScenePositionChange?: (position: number | null) => void;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
   const { layout, scale } = useMeasuredBookLayout(sectionRef);
@@ -667,6 +676,13 @@ export default function StoryBook({
     (resolvedSpread?.hiddenLeaves ?? []).map(leafKey)
   );
 
+  const readingScenePosition = resolvedSpread
+    ? scenePositionInSpread(resolvedSpread)
+    : null;
+  useLayoutEffect(() => {
+    onReadingScenePositionChange?.(readingScenePosition);
+  }, [readingScenePosition, onReadingScenePositionChange]);
+
   const layoutFocusRecoveryRef = useRef(layout);
   useEffect(() => {
     if (layoutFocusRecoveryRef.current === layout) return;
@@ -712,12 +728,11 @@ export default function StoryBook({
     });
   }
 
-  const currentScenePosition = scenePositionInSpread(spread);
   const sceneCount = leaves.filter((leaf) => leaf.kind === "scene").length;
   const counterLabel =
-    currentScenePosition === null
+    readingScenePosition === null
       ? `Cover — ${sceneCount} page${sceneCount === 1 ? "" : "s"}`
-      : `Page ${currentScenePosition + 1} of ${sceneCount}`;
+      : `Page ${readingScenePosition + 1} of ${sceneCount}`;
 
   const dims = LEAF_DIMENSIONS[layout];
   const naturalWidth = layout === "spread" ? dims.width * 2 : dims.width;

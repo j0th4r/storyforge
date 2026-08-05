@@ -7,7 +7,20 @@ import {
   type BranchingStory,
 } from "../_lib/branching-story";
 
-export default function StoryPaths({ story }: { story: BranchingStory }) {
+export default function StoryPaths({
+  story,
+  readingScenePosition,
+}: {
+  story: BranchingStory;
+  /**
+   * The scene position the book has on display (`scenePositionInSpread`),
+   * null while the child has flipped back to the Cover. Marks the row the
+   * child is actually reading — which can trail behind `story.currentNodeId`
+   * while they browse back through pages already read — rather than a
+   * second, independently-derived notion of where they are.
+   */
+  readingScenePosition: number | null;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const path = getActivePath(story);
 
@@ -55,7 +68,7 @@ export default function StoryPaths({ story }: { story: BranchingStory }) {
           {path ? (
             <ol className="mt-4 space-y-1" aria-label="Your story so far">
               {path.map((scene, index) => {
-                const isCurrent = scene.id === story.currentNodeId;
+                const isCurrent = index === readingScenePosition;
                 return (
                   <li
                     key={scene.id}
