@@ -286,31 +286,6 @@ export function scenePositionInSpread(spread: LeafSpread): number | null {
   return sceneLeaf ? sceneLeaf.scenePosition : null;
 }
 
-function sameLeaf(a: Leaf, b: Leaf): boolean {
-  if (a.kind === "cover" || b.kind === "cover") return a.kind === b.kind;
-  if (a.kind !== b.kind) return false;
-  return a.scene.id === b.scene.id;
-}
-
-/**
- * True when the next leaf sequence holds a different leaf at a position the
- * previous sequence also held — the signature of jumping onto a branch that
- * was not on the path before, which replaces those leaves rather than
- * extending or trimming them. A path that only grows longer, or is trimmed
- * from the end, with every remaining leaf the same as before, is not a
- * Rewrite: only a genuine substitution counts.
- */
-export function leavesWereRewritten(
-  previousLeaves: readonly Leaf[],
-  nextLeaves: readonly Leaf[]
-): boolean {
-  const overlap = Math.min(previousLeaves.length, nextLeaves.length);
-  for (let index = 0; index < overlap; index++) {
-    if (!sameLeaf(previousLeaves[index], nextLeaves[index])) return true;
-  }
-  return false;
-}
-
 /**
  * The most words a Scene's prose may hold and still fit its Leaf.
  *

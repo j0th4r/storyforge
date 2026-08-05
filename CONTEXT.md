@@ -33,12 +33,6 @@ The sequence of scenes from the opening scene to the scene the child is currentl
 on. Never extends past the current scene — the story ahead does not exist yet.
 _Avoid_: History, trail, breadcrumb
 
-**Rewrite**:
-What happens when the child returns to an earlier scene and takes a different
-choice: the scenes ahead of that point are replaced rather than extended or
-trimmed. Presented to the child as the book rewriting itself.
-_Avoid_: Reset, fork, regenerate
-
 **Your Story So Far**:
 The panel beside the book listing the Active Path, one row per Scene in reading
 order. A tracker, not a control: rows are not interactive, and nothing in the

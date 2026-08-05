@@ -13,7 +13,6 @@ import {
   findSceneSpreadIndex,
   getLeaves,
   leafPageIndex,
-  leavesWereRewritten,
   resolveLeafSpread,
   sceneAtLeafIndex,
   sceneFitsLeaf,
@@ -580,109 +579,6 @@ describe("scenePositionInSpread", () => {
     // position 1 — the counter must report the latter.
     const spread = resolveLeafSpread(leaves, 2, "single")!;
     expect(scenePositionInSpread(spread)).toBe(1);
-  });
-});
-
-describe("leavesWereRewritten", () => {
-  /** A root with two already-generated branches: scene-2 and scene-3. */
-  function buildTwoBranchStory(): BranchingStory {
-    const story = buildOpeningStory();
-    const firstBranch = linkSuggestedContinuation(story, {
-      parentNodeId: "scene-1",
-      choiceId: "choice-1a",
-      childNodeId: "scene-2",
-      childChoiceIds: ["choice-2a", "choice-2b"],
-      scene: {
-        text: "Mina and Pip stepped through the silver gate into the garden.",
-        mapLabel: "Silver Garden",
-        normalizedDecision: "Open the silver gate",
-        suggestions: ["Look for the fountain", "Follow the path"],
-      },
-      now: "2026-07-22T12:05:00.000Z",
-    });
-    if (!firstBranch.ok) throw new Error("setup failed");
-
-    const backAtRoot: BranchingStory = {
-      ...firstBranch.story,
-      currentNodeId: "scene-1",
-    };
-    const secondBranch = linkSuggestedContinuation(backAtRoot, {
-      parentNodeId: "scene-1",
-      choiceId: "choice-1b",
-      childNodeId: "scene-3",
-      childChoiceIds: ["choice-3a", "choice-3b"],
-      scene: {
-        text: "Mina and Pip followed the singing fox into the deep woods.",
-        mapLabel: "Deep Woods",
-        normalizedDecision: "Follow the singing fox",
-        suggestions: ["Chase the fox", "Call out for help"],
-      },
-      now: "2026-07-22T12:06:00.000Z",
-    });
-    if (!secondBranch.ok) throw new Error("setup failed");
-    return secondBranch.story;
-  }
-
-  it("is true when a jump lands on a different, already-generated branch", () => {
-    const story = { ...buildTwoBranchStory(), currentNodeId: "scene-2" };
-    const previousLeaves = getLeaves(story, "spread")!;
-
-    const navigated: BranchingStory = {
-      ...story,
-      currentNodeId: "scene-3",
-      updatedAt: "2026-07-22T13:00:00.000Z",
-    };
-    const nextLeaves = getLeaves(navigated, "spread")!;
-
-    expect(leavesWereRewritten(previousLeaves, nextLeaves)).toBe(true);
-  });
-
-  it("is false when a path only grows longer", () => {
-    const story = growPath(buildOpeningStory(), 3);
-    const previousLeaves = getLeaves(story, "spread", "scene-3")!;
-    const nextLeaves = getLeaves(story, "spread")!;
-
-    expect(leavesWereRewritten(previousLeaves, nextLeaves)).toBe(false);
-  });
-
-  it("is false when a path removal trims leaves from the end", () => {
-    const story = growPath(buildOpeningStory(), 2);
-    const previousLeaves = getLeaves(story, "spread")!;
-
-    // Equivalent to deleting scene-2 (and its descendant scene-3): scene-1's
-    // choice reverts to unlinked and it becomes current again.
-    const trimmed: BranchingStory = {
-      ...story,
-      currentNodeId: "scene-1",
-      nodes: {
-        "scene-1": {
-          ...story.nodes["scene-1"],
-          choices: story.nodes["scene-1"].choices.map((choice) =>
-            choice.childId === "scene-2"
-              ? { id: choice.id, label: choice.label, source: choice.source }
-              : choice
-          ),
-        },
-      },
-      updatedAt: "2026-07-22T13:00:00.000Z",
-    };
-    const nextLeaves = getLeaves(trimmed, "spread")!;
-
-    expect(leavesWereRewritten(previousLeaves, nextLeaves)).toBe(false);
-  });
-
-  it("is false when navigating back to an ancestor, leaving its leaves untouched", () => {
-    const story = growPath(buildOpeningStory(), 2);
-    const previousLeaves = getLeaves(story, "spread")!;
-
-    const navigated: BranchingStory = {
-      ...story,
-      currentNodeId: "scene-2",
-      updatedAt: "2026-07-22T13:00:00.000Z",
-    };
-    const nextLeaves = getLeaves(navigated, "spread")!;
-
-    expect(leavesWereRewritten(previousLeaves, nextLeaves)).toBe(false);
   });
 });
 

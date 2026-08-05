@@ -17,7 +17,6 @@ import {
   findSceneSpreadIndex,
   getLeaves,
   leafPageIndex,
-  leavesWereRewritten,
   resolveLeafSpread,
   scenePositionInSpread,
   spreadIndexAtLeafIndex,
@@ -29,15 +28,6 @@ import {
 } from "../_lib/leaf-book";
 import { useMeasuredBookLayout } from "../_lib/use-book-layout";
 import PageFlipBook from "../_lib/vendor/react-pageflip/PageFlipBook";
-
-/** How long the "book is rewriting itself" notice stays up before it clears. */
-const REWRITE_NOTICE_DURATION_MS = 6000;
-
-/**
- * How long the "pages ahead re-forming" overlay runs (`sf-page-reform` in
- * globals.css — keep the two in sync).
- */
-const REFORM_ANIMATION_DURATION_MS = 900;
 
 type LeafScene = Extract<Leaf, { kind: "scene" }>;
 type LeafChoices = Extract<Leaf, { kind: "choices" }>;
@@ -458,11 +448,7 @@ export default function StoryBook({
 
   // The app's one true position. `animate` and `focus` travel with the
   // index they belong to rather than living in a ref, since a ref can't be
-  // written during the render-time adjustment below — `animate` withholds
-  // the flip animation across a Rewrite even when the index step looks like
-  // a turn to the immediate neighbour: the engine has already reloaded its
-  // page content to the new leaves by then (see `leaves` in `PageFlipBook`),
-  // so animating that transition would flip between mismatched content.
+  // written during the render-time adjustment below.
   const [position, setPosition] = useState<{
     spreadIndex: number;
     animate: boolean;
@@ -501,30 +487,6 @@ export default function StoryBook({
   // module doc). State, not a ref: StoryBook must re-render when it changes
   // so the portal follows the current Choices Page across a navigation.
   const [choicesHost, setChoicesHost] = useState<HTMLDivElement | null>(null);
-  const [previousLeaves, setPreviousLeaves] = useState<readonly Leaf[]>(leaves);
-  const [rewriteNotice, setRewriteNotice] = useState<{
-    text: string;
-    key: number;
-  } | null>(null);
-  const [reformAnim, setReformAnim] = useState<{ key: number } | null>(null);
-
-  useEffect(() => {
-    if (!rewriteNotice) return;
-    const id = window.setTimeout(
-      () => setRewriteNotice(null),
-      REWRITE_NOTICE_DURATION_MS
-    );
-    return () => window.clearTimeout(id);
-  }, [rewriteNotice]);
-
-  useEffect(() => {
-    if (!reformAnim) return;
-    const id = window.setTimeout(
-      () => setReformAnim(null),
-      REFORM_ANIMATION_DURATION_MS
-    );
-    return () => window.clearTimeout(id);
-  }, [reformAnim]);
 
   useEffect(() => {
     const wrap = bookWrapRef.current;
@@ -554,8 +516,8 @@ export default function StoryBook({
     setAppliedLayout(layout);
     // Falls back to the child's current scene, then to the end of the book,
     // rather than leaving `spreadIndex` stale against the new layout's
-    // grouping — a scene vanishing from under the child (a Rewrite) in the
-    // same tick as a breakpoint crossing must not leave the book unreachable.
+    // grouping — a scene vanishing from under the child in the same tick as
+    // a breakpoint crossing must not leave the book unreachable.
     const targetSpreadIndex =
       (targetKey === "cover" ? 0 : findSceneSpreadIndex(leaves, layout, targetKey)) ??
       findSceneSpreadIndex(leaves, layout, story.currentNodeId) ??
@@ -574,21 +536,6 @@ export default function StoryBook({
       story.currentNodeId
     );
     if (targetSpreadIndex !== null) {
-      const rewritten = leavesWereRewritten(previousLeaves, leaves);
-      if (rewritten) {
-        const targetLeaf = leaves.find(
-          (leaf) => leaf.kind === "scene" && leaf.scene.id === story.currentNodeId
-        );
-        const label =
-          targetLeaf && targetLeaf.kind === "scene"
-            ? targetLeaf.scene.mapLabel
-            : "";
-        setRewriteNotice((current) => ({
-          text: `Sparkle whispers: this is a magic book, and it's rewriting itself — the pages ahead are new. You're reading ${label} now.`,
-          key: (current?.key ?? 0) + 1,
-        }));
-        setReformAnim((current) => ({ key: (current?.key ?? 0) + 1 }));
-      }
       const focus: FocusTarget | null =
         story.currentNodeId === newSceneId ||
         story.currentNodeId === navigatedSceneId
@@ -599,9 +546,8 @@ export default function StoryBook({
           : null;
       const adjacent =
         classifySpreadMove(spreadIndex, targetSpreadIndex) !== "jump";
-      applyMove(targetSpreadIndex, adjacent && !rewritten, focus);
+      applyMove(targetSpreadIndex, adjacent, focus);
     }
-    setPreviousLeaves(leaves);
   }
 
   const [focusRequest, setFocusRequest] = useState<{
@@ -854,33 +800,8 @@ export default function StoryBook({
             every render regardless of when that list is next rebuilt (see
             `ChoicesLeaf`'s module doc). */}
         {choicesHost && createPortal(choicesContent, choicesHost)}
-
-        {reformAnim && (
-          // The pages ahead visibly re-forming, laid over the already-
-          // settled book — the real leaves underneath are already the
-          // destination by the time this shows.
-          <div
-            key={reformAnim.key}
-            aria-hidden="true"
-            className={
-              reducedMotion ? "sf-page-reform--static" : "sf-page-reform"
-            }
-          />
-        )}
         </div>
       </div>
-
-      {rewriteNotice && (
-        <div
-          role="status"
-          className="mt-5 rounded-lg border-2 border-sky-200 bg-sky-50 px-5 py-3"
-        >
-          <p className="font-story italic text-story-ink">
-            <span aria-hidden="true">✨ </span>
-            <span key={rewriteNotice.key}>{rewriteNotice.text}</span>
-          </p>
-        </div>
-      )}
 
       {isBrowsingBack && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-sky-200 bg-sky-50 px-5 py-3">
