@@ -791,23 +791,29 @@ export default function StoryBook({
         </div>
       </div>
 
-      {isBrowsingBack && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-sky-200 bg-sky-50 px-5 py-3">
-          <p className="font-story italic text-story-ink">
-            <span aria-hidden="true">❧ </span>
-            Sparkle whispers: you&rsquo;re looking back through pages already
-            read. Your adventure is waiting at{" "}
-            <strong className="not-italic">{currentSceneLabel}</strong>.
-          </p>
-          <button
-            type="button"
-            onClick={returnToCurrentPage}
-            className="shrink-0 rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-          >
-            Return to your page
-          </button>
-        </div>
-      )}
+      {/* Keep this row in flow so hiding it at the start of a page turn does
+          not pull the controls and footer upward while the Leaf is moving. */}
+      <div
+        aria-hidden={!isBrowsingBack}
+        inert={!isBrowsingBack}
+        className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-sky-200 bg-sky-50 px-5 py-3 ${
+          isBrowsingBack ? "" : "invisible"
+        }`}
+      >
+        <p className="font-story italic text-story-ink">
+          <span aria-hidden="true">❧ </span>
+          Sparkle whispers: you&rsquo;re looking back through pages already read.
+          Your adventure is waiting at{" "}
+          <strong className="not-italic">{currentSceneLabel}</strong>.
+        </p>
+        <button
+          type="button"
+          onClick={returnToCurrentPage}
+          className="shrink-0 rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+        >
+          Return to your page
+        </button>
+      </div>
 
       <div className="mt-5 flex items-center justify-between gap-3">
         <PageTurnButton
