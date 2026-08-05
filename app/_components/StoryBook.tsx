@@ -3,6 +3,7 @@
 import {
   forwardRef,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -418,7 +419,11 @@ export default function StoryBook({
   const { layout, scale } = useMeasuredBookLayout(sectionRef);
   const reducedMotion = usePrefersReducedMotion();
 
-  useEffect(() => {
+  // Synchronous (not `useEffect`), so StoryGame's `layout` — which decides
+  // where `choicesContent` renders — updates in the same commit as this
+  // component's, rather than one committed, painted frame behind it
+  // (docs/adr/0003-book-measures-and-scales-to-fit.md).
+  useLayoutEffect(() => {
     onLayoutChange?.(layout);
   }, [layout, onLayoutChange]);
 
