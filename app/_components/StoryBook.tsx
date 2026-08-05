@@ -43,7 +43,11 @@ function leafKey(leaf: Leaf): string {
   return leaf.scene.id;
 }
 
-type FocusTarget = { leafKey: string; scroll: "smooth" | "instant" };
+// Focusing a Leaf never scrolls the page. Every move the book makes — a
+// button turn, a drag, a scene the story just wrote — happens where the child
+// is already looking, so pulling the viewport to the Leaf would only be a
+// jolt they didn't ask for. Focus still moves, for keyboard and screen reader.
+type FocusTarget = { leafKey: string };
 
 /**
  * Combines the `ref` `PageFlipBook` clones onto a Leaf (to hand its DOM node
@@ -539,10 +543,7 @@ export default function StoryBook({
       const focus: FocusTarget | null =
         story.currentNodeId === newSceneId ||
         story.currentNodeId === navigatedSceneId
-          ? {
-              leafKey: story.currentNodeId,
-              scroll: story.currentNodeId === newSceneId ? "smooth" : "instant",
-            }
+          ? { leafKey: story.currentNodeId }
           : null;
       const adjacent =
         classifySpreadMove(spreadIndex, targetSpreadIndex) !== "jump";
@@ -550,11 +551,9 @@ export default function StoryBook({
     }
   }
 
-  const [focusRequest, setFocusRequest] = useState<{
-    leafKey: string;
-    scroll: "smooth" | "instant";
-    nonce: number;
-  } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<
+    (FocusTarget & { nonce: number }) | null
+  >(null);
   const leafDomRefs = useRef(new Map<string, HTMLElement>());
 
   function requestFocus(focus: FocusTarget) {
@@ -569,14 +568,6 @@ export default function StoryBook({
     const id = window.requestAnimationFrame(() => {
       const target = leafDomRefs.current.get(focusRequest.leafKey);
       if (!target) return;
-      const reduced = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-      target.scrollIntoView({
-        behavior:
-          focusRequest.scroll === "smooth" && !reduced ? "smooth" : "auto",
-        block: "start",
-      });
       target.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(id);
@@ -602,7 +593,7 @@ export default function StoryBook({
     applyMove(
       nextSpreadIndex,
       animate,
-      target ? { leafKey: target.scene.id, scroll: "instant" } : null
+      target ? { leafKey: target.scene.id } : null
     );
   }
 
@@ -639,7 +630,7 @@ export default function StoryBook({
     // result — move it onto the Leaf that's displayed now, so a breakpoint
     // crossing never silently loses the child's place in the tab order.
     if (key !== null && hiddenKeys.has(key) && document.activeElement === document.body) {
-      requestFocus({ leafKey: spreadKey(resolvedSpread), scroll: "instant" });
+      requestFocus({ leafKey: spreadKey(resolvedSpread) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout]);
@@ -668,10 +659,7 @@ export default function StoryBook({
     if (targetSpreadIndex === null) return;
     const adjacent =
       classifySpreadMove(spreadIndex, targetSpreadIndex) !== "jump";
-    applyMove(targetSpreadIndex, adjacent, {
-      leafKey: story.currentNodeId,
-      scroll: "instant",
-    });
+    applyMove(targetSpreadIndex, adjacent, { leafKey: story.currentNodeId });
   }
 
   const sceneCount = leaves.filter((leaf) => leaf.kind === "scene").length;

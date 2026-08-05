@@ -295,7 +295,10 @@ export default function StoryGame({
       phase === "recovery" ||
       phase === "library-full"
     ) {
-      phaseHeadingRef.current?.focus();
+      // `preventScroll`: the heading is focused so a screen reader announces
+      // the new phase, not to move the child's view — they are already looking
+      // at the book they just acted on.
+      phaseHeadingRef.current?.focus({ preventScroll: true });
     }
   }, [phase]);
 
