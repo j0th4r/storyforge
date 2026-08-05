@@ -286,8 +286,6 @@ export type GenerationLimitStatus = {
   nodeCount: number;
   /** Whether a new suggested or custom continuation may be generated. */
   canContinue: boolean;
-  /** Whether the given leaf scene may be rewritten. */
-  canRewrite: boolean;
   /** Whether the active path may still be finished with a conclusion. */
   canFinish: boolean;
   /** True once the path has reached the 12-scene limit. */
@@ -315,9 +313,7 @@ export function getGenerationLimitStatus(
 
   // At depth 11 (path length 11) or node count 29, remaining generation
   // capacity is reserved for finishing the active path: only a conclusion
-  // may fill the last available slot. Rewriting a leaf in place does not
-  // consume additional path or tree capacity, so it remains available
-  // through the same threshold as finishing.
+  // may fill the last available slot.
   const canGenerateMoreThanEnding =
     pathLength < PATH_SCENE_LIMIT - 1 && nodeCount < TREE_NODE_LIMIT - 1;
   const canGenerateAnEnding = !pathLimitReached && !treeLimitReached;
@@ -326,7 +322,6 @@ export function getGenerationLimitStatus(
     pathLength,
     nodeCount,
     canContinue: canGenerateMoreThanEnding,
-    canRewrite: canGenerateAnEnding,
     canFinish: canGenerateAnEnding,
     pathLimitReached,
     treeLimitReached,
@@ -730,114 +725,6 @@ export function linkConclusion(
         ...story.nodes,
         [parentNodeId]: linkedParent,
         [childNodeId]: child,
-      },
-      updatedAt: now,
-    },
-  };
-}
-
-type RewriteSceneInput = {
-  text: string;
-  mapLabel: string;
-  suggestions: readonly [string, string];
-};
-
-type RewriteLeafSceneInput = {
-  nodeId: string;
-  choiceIds: readonly [string, string];
-  scene: RewriteSceneInput;
-  now: string;
-};
-
-export type RewriteLeafSceneResult =
-  | { ok: true; story: BranchingStory }
-  | {
-      ok: false;
-      reason:
-        | "node-not-found"
-        | "node-is-ending"
-        | "node-has-children"
-        | "identifier-conflict"
-        | "invalid-scene"
-        | "path-limit-reached"
-        | "tree-limit-reached";
-    };
-
-/**
- * Replaces a leaf scene's prose, map label, and suggestions in place. The
- * node's identifier, parent link, and incoming decision are preserved. A
- * scene is only eligible while it has no generated children, so an ancestor
- * rewrite can never invalidate descendants that already exist.
- */
-export function rewriteLeafScene(
-  story: BranchingStory,
-  { nodeId, choiceIds, scene, now }: RewriteLeafSceneInput
-): RewriteLeafSceneResult {
-  const node = story.nodes[nodeId];
-  if (!node) return { ok: false, reason: "node-not-found" };
-  if (node.isEnding) return { ok: false, reason: "node-is-ending" };
-  if (node.choices.some((choice) => choice.childId)) {
-    return { ok: false, reason: "node-has-children" };
-  }
-
-  const limitStatus = getGenerationLimitStatus(story, nodeId);
-  if (!limitStatus) return { ok: false, reason: "node-not-found" };
-  if (!limitStatus.canRewrite) {
-    return {
-      ok: false,
-      reason:
-        limitStatus.pathLength >= PATH_SCENE_LIMIT - 1
-          ? "path-limit-reached"
-          : "tree-limit-reached",
-    };
-  }
-
-  const existingIds = new Set<string>(Object.keys(story.nodes));
-  for (const existingNode of Object.values(story.nodes)) {
-    for (const choice of existingNode.choices) existingIds.add(choice.id);
-  }
-  // The node's own (unlinked) choice ids are being replaced, so they should
-  // not count as conflicts against the new ids.
-  for (const choice of node.choices) existingIds.delete(choice.id);
-  if (
-    new Set(choiceIds).size !== choiceIds.length ||
-    choiceIds.some((id) => !isNonEmptyString(id) || existingIds.has(id))
-  ) {
-    return { ok: false, reason: "identifier-conflict" };
-  }
-
-  const [firstSuggestion, secondSuggestion] = scene.suggestions;
-  if (
-    !isNonEmptyString(scene.text) ||
-    !isNonEmptyString(scene.mapLabel) ||
-    !isNonEmptyString(firstSuggestion) ||
-    !isNonEmptyString(secondSuggestion) ||
-    firstSuggestion.localeCompare(secondSuggestion, undefined, {
-      sensitivity: "base",
-    }) === 0 ||
-    !isIsoDate(now)
-  ) {
-    return { ok: false, reason: "invalid-scene" };
-  }
-
-  const rewrittenNode: SceneNode = {
-    ...node,
-    text: scene.text,
-    mapLabel: scene.mapLabel,
-    choices: scene.suggestions.map((label, index) => ({
-      id: choiceIds[index],
-      label,
-      source: "suggested" as const,
-    })),
-  };
-
-  return {
-    ok: true,
-    story: {
-      ...story,
-      nodes: {
-        ...story.nodes,
-        [nodeId]: rewrittenNode,
       },
       updatedAt: now,
     },

@@ -12,7 +12,6 @@ import {
   linkCustomContinuation,
   linkSuggestedContinuation,
   PATH_SCENE_LIMIT,
-  rewriteLeafScene,
   type BranchingStory,
   type StoryChoice,
 } from "../_lib/branching-story";
@@ -31,11 +30,9 @@ import {
   parseConclusionGenerationResult,
   parseContinuationGenerationResult,
   parseOpeningGenerationResult,
-  parseRewriteGenerationResult,
   type ConclusionGenerationResult,
   type ContinuationGenerationResult,
   type OpeningGenerationResult,
-  type RewriteGenerationResult,
 } from "../_lib/story-generation";
 import Confetti from "./Confetti";
 import SceneBeingWritten from "./SceneBeingWritten";
@@ -100,11 +97,6 @@ type InlineGenerationState =
       choiceLabel: string;
       message: string;
     };
-
-type RewriteGenerationState =
-  | { status: "idle" }
-  | { status: "pending"; nodeId: string }
-  | { status: "error"; nodeId: string; message: string };
 
 const cheers = [
   "Hi there! I'm Sparkle! Let's make a story together!",
@@ -242,8 +234,6 @@ export default function StoryGame({
   const [recoveryMessage, setRecoveryMessage] = useState("");
   const [inlineGeneration, setInlineGeneration] =
     useState<InlineGenerationState>({ status: "idle" });
-  const [rewriteGeneration, setRewriteGeneration] =
-    useState<RewriteGenerationState>({ status: "idle" });
   // `key` is bumped on every announcement, including repeats of the same
   // text, so the sr-only live region always changes and screen readers
   // re-announce even when two consecutive messages happen to read the same.
@@ -352,7 +342,6 @@ export default function StoryGame({
       setStory(result.story);
       setAnswers({ ...result.story.answers });
       setInlineGeneration({ status: "idle" });
-      setRewriteGeneration({ status: "idle" });
       announce("");
       setNewSceneId(null);
       setNavigatedSceneId(null);
@@ -374,7 +363,6 @@ export default function StoryGame({
     setStorageWarning(null);
     setRecoveryMessage("");
     setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
     announce("");
     setNewSceneId(null);
     setNavigatedSceneId(null);
@@ -389,7 +377,6 @@ export default function StoryGame({
     abortRef.current = null;
     setGenerationError("");
     setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
     announce("");
     setNewSceneId(null);
     setNavigatedSceneId(null);
@@ -467,7 +454,6 @@ export default function StoryGame({
       setStory(nextStory);
       setStorageWarning(storageWarningFor(saveResult));
       setInlineGeneration({ status: "idle" });
-      setRewriteGeneration({ status: "idle" });
       announce("Your opening scene is ready.");
       setNewSceneId(null);
       setNavigatedSceneId(null);
@@ -521,8 +507,7 @@ export default function StoryGame({
   ) {
     if (
       !story ||
-      inlineGeneration.status === "pending" ||
-      rewriteGeneration.status === "pending"
+      inlineGeneration.status === "pending"
     ) {
       return;
     }
@@ -659,7 +644,6 @@ export default function StoryGame({
     setStory(linked.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
     announce(`New scene added: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
@@ -671,8 +655,7 @@ export default function StoryGame({
   ) {
     if (
       !story ||
-      inlineGeneration.status === "pending" ||
-      rewriteGeneration.status === "pending"
+      inlineGeneration.status === "pending"
     ) {
       return;
     }
@@ -813,7 +796,6 @@ export default function StoryGame({
     setStory(linked.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
     announce(`New scene added: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
@@ -822,8 +804,7 @@ export default function StoryGame({
   async function generateConclusion(parentNodeId: string) {
     if (
       !story ||
-      inlineGeneration.status === "pending" ||
-      rewriteGeneration.status === "pending"
+      inlineGeneration.status === "pending"
     ) {
       return;
     }
@@ -953,7 +934,6 @@ export default function StoryGame({
     setStory(linked.story);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
     announce(`Your adventure reached an ending: ${generated.scene.mapLabel}.`);
     setNewSceneId(childNodeId);
     setNavigatedSceneId(null);
@@ -963,132 +943,6 @@ export default function StoryGame({
     if (!reducedMotion) setCelebrate(true);
   }
 
-  async function generateRewrite(nodeId: string) {
-    if (
-      !story ||
-      inlineGeneration.status === "pending" ||
-      rewriteGeneration.status === "pending"
-    ) {
-      return;
-    }
-
-    const baseStory = story;
-    const node = baseStory.nodes[nodeId];
-    const activePath = getActivePath(baseStory, nodeId);
-    const limitStatus = getGenerationLimitStatus(baseStory, nodeId);
-    if (
-      !node ||
-      node.isEnding ||
-      node.choices.some((choice) => choice.childId) ||
-      !activePath ||
-      !limitStatus?.canRewrite
-    ) {
-      return;
-    }
-
-    const runId = ++runIdRef.current;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const isCurrent = () =>
-      runIdRef.current === runId &&
-      inMemoryStoryIdRef.current === baseStory.id;
-
-    announce("Sparkle is rewriting this scene.");
-    setNewSceneId(null);
-    setRewriteGeneration({ status: "pending", nodeId });
-
-    try {
-      const response = await fetch("/api/story", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category: baseStory.category,
-          operation: "rewrite",
-          answers: baseStory.answers,
-          activePath: activePath.map((scene) => ({
-            text: scene.text,
-            mapLabel: scene.mapLabel,
-            normalizedDecision: scene.incomingDecision,
-            isEnding: scene.isEnding,
-          })),
-        }),
-        signal: controller.signal,
-      });
-      const payload: unknown = await response.json();
-      if (!isCurrent()) return;
-
-      const generated = response.ok
-        ? parseRewriteGenerationResult(payload)
-        : null;
-      if (!generated) {
-        setRewriteGeneration({
-          status: "error",
-          nodeId,
-          message: generationErrorMessage(
-            payload,
-            "Sparkle lost the story thread. Please try rewriting again."
-          ),
-        });
-        return;
-      }
-
-      appendRewrite(baseStory, nodeId, generated);
-    } catch (error) {
-      if (
-        !isCurrent() ||
-        (error instanceof DOMException && error.name === "AbortError")
-      ) {
-        return;
-      }
-      setRewriteGeneration({
-        status: "error",
-        nodeId,
-        message:
-          "Sparkle lost the story thread. Please check your connection and try rewriting again.",
-      });
-    } finally {
-      if (isCurrent()) abortRef.current = null;
-    }
-  }
-
-  function appendRewrite(
-    baseStory: BranchingStory,
-    nodeId: string,
-    generated: RewriteGenerationResult
-  ) {
-    const rewritten = rewriteLeafScene(baseStory, {
-      nodeId,
-      choiceIds: [newId(), newId()],
-      scene: generated.scene,
-      now: new Date().toISOString(),
-    });
-    if (!rewritten.ok) {
-      setRewriteGeneration({
-        status: "error",
-        nodeId,
-        message:
-          "That scene changed before Sparkle finished. Please try again.",
-      });
-      return;
-    }
-
-    const storage = getStorage();
-    const saveResult = storage
-      ? replaceStory(storage, rewritten.story)
-      : ({ ok: false, reason: "write-failed" } as const);
-
-    setStory(rewritten.story);
-    setStorageWarning(storageWarningFor(saveResult));
-    setRewriteGeneration({ status: "idle" });
-    announce(`Scene rewritten: ${generated.scene.mapLabel}.`);
-  }
-
-  function retryRewrite() {
-    if (rewriteGeneration.status !== "error") return;
-    void generateRewrite(rewriteGeneration.nodeId);
-  }
-
   function cancelInlineGeneration() {
     if (inlineGeneration.status !== "pending") return;
     runIdRef.current++;
@@ -1096,15 +950,6 @@ export default function StoryGame({
     abortRef.current = null;
     setInlineGeneration({ status: "idle" });
     announce("Generation cancelled. You can choose again.");
-  }
-
-  function cancelRewrite() {
-    if (rewriteGeneration.status !== "pending") return;
-    runIdRef.current++;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setRewriteGeneration({ status: "idle" });
-    announce("Rewrite cancelled. The original scene is unchanged.");
   }
 
   // Reading is forward-only: there is no control left that lets a child step
@@ -1136,7 +981,6 @@ export default function StoryGame({
     setStory(nextStory);
     setStorageWarning(storageWarningFor(saveResult));
     setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
     announce(`Now reading: ${destination.mapLabel}.`);
     setNewSceneId(null);
     setNavigatedSceneId(nodeId);
@@ -1405,17 +1249,6 @@ export default function StoryGame({
       inlineGeneration.kind === "finish"
         ? inlineGeneration.message
         : null;
-    const canRewriteCurrentNode = !currentNode.choices.some(
-      (choice) => choice.childId
-    );
-    const isCurrentNodeRewritePending =
-      rewriteGeneration.status === "pending" &&
-      rewriteGeneration.nodeId === currentNode.id;
-    const currentNodeRewriteError =
-      rewriteGeneration.status === "error" &&
-      rewriteGeneration.nodeId === currentNode.id
-        ? rewriteGeneration.message
-        : null;
     const limitStatus = getGenerationLimitStatus(story, currentNode.id);
     const canGenerateContinuation = limitStatus?.canContinue ?? false;
     const canGenerateEnding = limitStatus?.canFinish ?? false;
@@ -1461,9 +1294,6 @@ export default function StoryGame({
           error={inlineError}
           customChoiceError={customChoiceError}
           finishError={finishError}
-          canRewrite={canRewriteCurrentNode}
-          rewritePending={isCurrentNodeRewritePending}
-          rewriteError={currentNodeRewriteError}
           canGenerateContinuation={canGenerateContinuation}
           canGenerateEnding={canGenerateEnding}
           limitMessage={limitMessage}
@@ -1472,9 +1302,6 @@ export default function StoryGame({
           onSubmitCustomChoice={submitCustomChoice}
           onFinish={finishAdventure}
           onRetryFinish={retryFinish}
-          onRewrite={() => void generateRewrite(currentNode.id)}
-          onRetryRewrite={retryRewrite}
-          onCancelRewrite={cancelRewrite}
         />
       );
 
