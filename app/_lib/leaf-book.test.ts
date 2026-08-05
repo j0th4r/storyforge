@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createOpeningStory,
-  deleteBranch,
   linkConclusion,
   linkSuggestedContinuation,
-  navigateToNode,
   PATH_SCENE_LIMIT,
   type BranchingStory,
   type SceneNode,
@@ -609,9 +607,12 @@ describe("leavesWereRewritten", () => {
     const story = { ...buildTwoBranchStory(), currentNodeId: "scene-2" };
     const previousLeaves = getLeaves(story, "spread")!;
 
-    const navigated = navigateToNode(story, "scene-3", "2026-07-22T13:00:00.000Z");
-    if (!navigated.ok) throw new Error("could not navigate");
-    const nextLeaves = getLeaves(navigated.story, "spread")!;
+    const navigated: BranchingStory = {
+      ...story,
+      currentNodeId: "scene-3",
+      updatedAt: "2026-07-22T13:00:00.000Z",
+    };
+    const nextLeaves = getLeaves(navigated, "spread")!;
 
     expect(leavesWereRewritten(previousLeaves, nextLeaves)).toBe(true);
   });
@@ -628,9 +629,24 @@ describe("leavesWereRewritten", () => {
     const story = growPath(buildOpeningStory(), 2);
     const previousLeaves = getLeaves(story, "spread")!;
 
-    const removed = deleteBranch(story, "scene-2", "2026-07-22T13:00:00.000Z");
-    if (!removed.ok) throw new Error("could not delete");
-    const nextLeaves = getLeaves(removed.story, "spread")!;
+    // Equivalent to deleting scene-2 (and its descendant scene-3): scene-1's
+    // choice reverts to unlinked and it becomes current again.
+    const trimmed: BranchingStory = {
+      ...story,
+      currentNodeId: "scene-1",
+      nodes: {
+        "scene-1": {
+          ...story.nodes["scene-1"],
+          choices: story.nodes["scene-1"].choices.map((choice) =>
+            choice.childId === "scene-2"
+              ? { id: choice.id, label: choice.label, source: choice.source }
+              : choice
+          ),
+        },
+      },
+      updatedAt: "2026-07-22T13:00:00.000Z",
+    };
+    const nextLeaves = getLeaves(trimmed, "spread")!;
 
     expect(leavesWereRewritten(previousLeaves, nextLeaves)).toBe(false);
   });
@@ -639,9 +655,12 @@ describe("leavesWereRewritten", () => {
     const story = growPath(buildOpeningStory(), 2);
     const previousLeaves = getLeaves(story, "spread")!;
 
-    const navigated = navigateToNode(story, "scene-2", "2026-07-22T13:00:00.000Z");
-    if (!navigated.ok) throw new Error("could not navigate");
-    const nextLeaves = getLeaves(navigated.story, "spread")!;
+    const navigated: BranchingStory = {
+      ...story,
+      currentNodeId: "scene-2",
+      updatedAt: "2026-07-22T13:00:00.000Z",
+    };
+    const nextLeaves = getLeaves(navigated, "spread")!;
 
     expect(leavesWereRewritten(previousLeaves, nextLeaves)).toBe(false);
   });

@@ -6,16 +6,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   createOpeningStory,
-  deleteBranch,
   getActivePath,
   getGenerationLimitStatus,
   linkConclusion,
   linkCustomContinuation,
   linkSuggestedContinuation,
-  navigateToNode,
   PATH_SCENE_LIMIT,
   rewriteLeafScene,
-  TREE_NODE_LIMIT,
   type BranchingStory,
   type StoryChoice,
 } from "../_lib/branching-story";
@@ -249,18 +246,10 @@ export default function StoryGame({
   const [newSceneId, setNewSceneId] = useState<string | null>(null);
   const [navigatedSceneId, setNavigatedSceneId] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(false);
-  // Label of the path most recently removed via Story Paths, while it can
-  // still be brought back with "Bring it back".
-  const [removedPathLabel, setRemovedPathLabel] = useState<string | null>(
-    null
-  );
   const runIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const inMemoryStoryIdRef = useRef<string | null>(null);
   const phaseHeadingRef = useRef<HTMLHeadingElement>(null);
-  // Snapshot of the story tree just before the last path removal, held only
-  // in memory. The tree is a plain object, so undo is just restoring this.
-  const preRemovalStoryRef = useRef<BranchingStory | null>(null);
 
   const questions = category.questions;
   const question = questions[step];
@@ -384,8 +373,6 @@ export default function StoryGame({
     router.replace(`/play/${slug}`, { scroll: false });
     window.scrollTo({ top: 0 });
     setPhase(isLibraryFull(getStorage()) ? "library-full" : "questions");
-    preRemovalStoryRef.current = null;
-    setRemovedPathLabel(null);
   }
 
   function returnToQuestions() {
@@ -1112,10 +1099,45 @@ export default function StoryGame({
     announce("Rewrite cancelled. The original scene is unchanged.");
   }
 
+  // Reading is forward-only: there is no control left that lets a child step
+  // back to an earlier scene and choose again. This only fires when a choice
+  // already carries a `childId`, which happens for a story saved before that
+  // was true (branching-story.ts) — its currentNodeId may still sit at an
+  // old fork point. Moving onto the already-generated child needs no fresh
+  // generation, just advancing the story's position.
+  function openLinkedScene(nodeId: string) {
+    if (!story) return;
+    const destination = story.nodes[nodeId];
+    if (!destination) return;
+
+    runIdRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+
+    const nextStory: BranchingStory = {
+      ...story,
+      currentNodeId: nodeId,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const storage = getStorage();
+    const saveResult = storage
+      ? replaceStory(storage, nextStory)
+      : ({ ok: false, reason: "write-failed" } as const);
+
+    setStory(nextStory);
+    setStorageWarning(storageWarningFor(saveResult));
+    setInlineGeneration({ status: "idle" });
+    setRewriteGeneration({ status: "idle" });
+    announce(`Now reading: ${destination.mapLabel}.`);
+    setNewSceneId(null);
+    setNavigatedSceneId(nodeId);
+  }
+
   function chooseSuggestion(choice: StoryChoice) {
     if (!story) return;
     if (choice.childId) {
-      navigateStory(choice.childId);
+      openLinkedScene(choice.childId);
       return;
     }
     void generateContinuation(story.currentNodeId, choice.id);
@@ -1133,102 +1155,10 @@ export default function StoryGame({
       (choice) => choice.source === "finish"
     );
     if (existingFinish?.childId) {
-      navigateStory(existingFinish.childId);
+      openLinkedScene(existingFinish.childId);
       return;
     }
     void generateConclusion(story.currentNodeId);
-  }
-
-  function removeStoryPath(nodeId: string) {
-    if (!story) return;
-
-    const removedLabel = story.nodes[nodeId]?.mapLabel;
-    const removed = deleteBranch(story, nodeId, new Date().toISOString());
-    if (!removed.ok) return;
-
-    runIdRef.current++;
-    abortRef.current?.abort();
-    abortRef.current = null;
-
-    const storage = getStorage();
-    const saveResult = storage
-      ? replaceStory(storage, removed.story)
-      : ({ ok: false, reason: "write-failed" } as const);
-
-    const destination = removed.story.nodes[removed.story.currentNodeId];
-
-    // Hold the pre-removal snapshot so the child can bring the path straight
-    // back; the story tree is a plain object, so restoring is just swapping
-    // state and storage back to it. Cleared on the next remove/restore/nav.
-    preRemovalStoryRef.current = story;
-    setRemovedPathLabel(removedLabel ?? null);
-    setStory(removed.story);
-    setStorageWarning(storageWarningFor(saveResult));
-    setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
-    announce(
-      removed.story.currentNodeId !== story.currentNodeId
-        ? `Path removed. Now reading: ${destination?.mapLabel ?? ""}.`
-        : "Path removed."
-    );
-    setNewSceneId(null);
-    setNavigatedSceneId(
-      removed.story.currentNodeId !== story.currentNodeId
-        ? removed.story.currentNodeId
-        : null
-    );
-  }
-
-  function restoreStoryPath() {
-    const previous = preRemovalStoryRef.current;
-    if (!previous) return;
-
-    preRemovalStoryRef.current = null;
-    setRemovedPathLabel(null);
-
-    const storage = getStorage();
-    const saveResult = storage
-      ? replaceStory(storage, previous)
-      : ({ ok: false, reason: "write-failed" } as const);
-
-    setStory(previous);
-    setStorageWarning(storageWarningFor(saveResult));
-    announce("Path restored.");
-  }
-
-  function navigateStory(nodeId: string) {
-    if (!story) return;
-    const destination = story.nodes[nodeId];
-    if (!destination) return;
-
-    const navigated = navigateToNode(story, nodeId, new Date().toISOString());
-    if (!navigated.ok) {
-      if (navigated.reason === "already-current") {
-        announce(`You are at ${destination.mapLabel}.`);
-      }
-      return;
-    }
-
-    runIdRef.current++;
-    abortRef.current?.abort();
-    abortRef.current = null;
-
-    const storage = getStorage();
-    const saveResult = storage
-      ? replaceStory(storage, navigated.story)
-      : ({ ok: false, reason: "write-failed" } as const);
-
-    setStory(navigated.story);
-    setStorageWarning(storageWarningFor(saveResult));
-    setInlineGeneration({ status: "idle" });
-    setRewriteGeneration({ status: "idle" });
-    announce(`Now reading: ${destination.mapLabel}.`);
-    setNewSceneId(null);
-    setNavigatedSceneId(nodeId);
-    // Undo only makes sense against the story as it was right after the
-    // removal; once the child navigates elsewhere, drop the offer.
-    preRemovalStoryRef.current = null;
-    setRemovedPathLabel(null);
   }
 
   function retryContinuation() {
@@ -1483,12 +1413,10 @@ export default function StoryGame({
     const canGenerateEnding = limitStatus?.canFinish ?? false;
     const limitMessage = !limitStatus
       ? null
-      : limitStatus.treeLimitReached
-        ? `This story has reached its limit of ${TREE_NODE_LIMIT} scenes. Existing branches remain readable, but no more scenes can be added.`
-        : limitStatus.pathLimitReached
-          ? `This path has reached its limit of ${PATH_SCENE_LIMIT} scenes. Existing branches remain readable, but no more scenes can be added here.`
-          : !canGenerateContinuation
-            ? "This path is almost full. Finish this adventure to give it a satisfying ending."
+      : limitStatus.pathLimitReached
+        ? `This path has reached its limit of ${PATH_SCENE_LIMIT} scenes. Existing branches remain readable, but no more scenes can be added here.`
+        : !canGenerateContinuation && canGenerateEnding
+          ? "This path is almost full. Finish this adventure to give it a satisfying ending."
             : null;
 
     // One slot, one occupant: while a Scene is being written the Choices give
@@ -1603,13 +1531,7 @@ export default function StoryGame({
               {layout === "single" && choicesContent}
             </div>
 
-            <StoryPaths
-              story={story}
-              removedPathLabel={removedPathLabel}
-              onNavigate={navigateStory}
-              onRemovePath={removeStoryPath}
-              onRestorePath={restoreStoryPath}
-            />
+            <StoryPaths story={story} />
           </div>
         </main>
       </div>

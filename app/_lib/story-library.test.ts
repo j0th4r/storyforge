@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createOpeningStory } from "./branching-story";
+import {
+  createOpeningStory,
+  linkSuggestedContinuation,
+  type BranchingStory,
+} from "./branching-story";
 import {
   deleteStory,
   loadStory,
@@ -62,6 +66,65 @@ describe("story library", () => {
     expect(loadStory(storage, story.id)).toEqual({
       ok: true,
       story,
+      invalidRecordCount: 0,
+    });
+  });
+
+  it("loads a story saved before the read-only tracker shipped, including one that holds a fork", () => {
+    const storage = new MemoryStorage();
+    const story = makeStory("story-1");
+
+    const firstBranch = linkSuggestedContinuation(story, {
+      parentNodeId: story.rootNodeId,
+      choiceId: "story-1-choice-1",
+      childNodeId: "story-1-scene-2",
+      childChoiceIds: ["story-1-choice-3", "story-1-choice-4"],
+      scene: {
+        text: "Mina and Pip stepped through the silver gate into the garden.",
+        mapLabel: "Silver Garden",
+        normalizedDecision: "Open the silver gate",
+        suggestions: ["Look for the fountain", "Follow the path"],
+      },
+      now: "2026-07-22T12:05:00.000Z",
+    });
+    expect(firstBranch.ok).toBe(true);
+    if (!firstBranch.ok) return;
+
+    const backAtRoot: BranchingStory = {
+      ...firstBranch.story,
+      currentNodeId: story.rootNodeId,
+    };
+    const secondBranch = linkSuggestedContinuation(backAtRoot, {
+      parentNodeId: story.rootNodeId,
+      choiceId: "story-1-choice-2",
+      childNodeId: "story-1-scene-3",
+      childChoiceIds: ["story-1-choice-5", "story-1-choice-6"],
+      scene: {
+        text: "Mina and Pip followed the singing fox into the deep woods.",
+        mapLabel: "Deep Woods",
+        normalizedDecision: "Follow the singing fox",
+        suggestions: ["Chase the fox", "Call out for help"],
+      },
+      now: "2026-07-22T12:06:00.000Z",
+    });
+    expect(secondBranch.ok).toBe(true);
+    if (!secondBranch.ok) return;
+
+    // A fork saved before this change points currentNodeId at one branch
+    // while the other lives on only as an orphaned choice.childId — this is
+    // not migrated away, so it must still load without error.
+    const forkedStory: BranchingStory = {
+      ...secondBranch.story,
+      currentNodeId: "story-1-scene-2",
+    };
+    storage.setItem(
+      STORY_LIBRARY_KEY,
+      JSON.stringify({ version: 1, stories: [forkedStory] })
+    );
+
+    expect(loadStory(storage, "story-1")).toEqual({
+      ok: true,
+      story: forkedStory,
       invalidRecordCount: 0,
     });
   });

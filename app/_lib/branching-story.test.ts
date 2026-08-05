@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createOpeningStory,
-  deleteBranch,
+  getActivePath,
   getGenerationLimitStatus,
   linkConclusion,
   linkCustomContinuation,
@@ -602,6 +602,84 @@ describe("rewriteLeafScene", () => {
   });
 });
 
+describe("getActivePath", () => {
+  it("returns the scenes from the root to the current node, in reading order", () => {
+    const story = buildOpeningStory();
+    const continued = linkSuggestedContinuation(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-1",
+      childNodeId: "scene-2",
+      childChoiceIds: ["choice-3", "choice-4"],
+      scene: {
+        text: "Mina and Pip stepped through the silver gate into the garden.",
+        mapLabel: "Silver Garden",
+        normalizedDecision: "Open the silver gate",
+        suggestions: ["Look for the fountain", "Follow the path"],
+      },
+      now: "2026-07-22T12:05:00.000Z",
+    });
+    expect(continued.ok).toBe(true);
+    if (!continued.ok) return;
+
+    const path = getActivePath(continued.story);
+    expect(path?.map((scene) => scene.id)).toEqual(["scene-1", "scene-2"]);
+  });
+
+  it("holds only the active branch, not a sibling fork the story also carries", () => {
+    const story = buildOpeningStory();
+    const firstBranch = linkSuggestedContinuation(story, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-1",
+      childNodeId: "scene-2",
+      childChoiceIds: ["choice-3", "choice-4"],
+      scene: {
+        text: "Mina and Pip stepped through the silver gate into the garden.",
+        mapLabel: "Silver Garden",
+        normalizedDecision: "Open the silver gate",
+        suggestions: ["Look for the fountain", "Follow the path"],
+      },
+      now: "2026-07-22T12:05:00.000Z",
+    });
+    expect(firstBranch.ok).toBe(true);
+    if (!firstBranch.ok) return;
+
+    const backAtRoot: BranchingStory = {
+      ...firstBranch.story,
+      currentNodeId: "scene-1",
+    };
+    const secondBranch = linkSuggestedContinuation(backAtRoot, {
+      parentNodeId: "scene-1",
+      choiceId: "choice-2",
+      childNodeId: "scene-3",
+      childChoiceIds: ["choice-5", "choice-6"],
+      scene: {
+        text: "Mina and Pip followed the singing fox into the deep woods.",
+        mapLabel: "Deep Woods",
+        normalizedDecision: "Follow the singing fox",
+        suggestions: ["Chase the fox", "Call out for help"],
+      },
+      now: "2026-07-22T12:06:00.000Z",
+    });
+    expect(secondBranch.ok).toBe(true);
+    if (!secondBranch.ok) return;
+
+    // currentNodeId sits on the "scene-2" branch; "scene-3" is a fork the
+    // story still holds but which is not on the active path.
+    const forked: BranchingStory = {
+      ...secondBranch.story,
+      currentNodeId: "scene-2",
+    };
+
+    const path = getActivePath(forked);
+    expect(path?.map((scene) => scene.id)).toEqual(["scene-1", "scene-2"]);
+  });
+
+  it("returns null when the given node cannot be resolved to a valid path", () => {
+    const story = buildOpeningStory();
+    expect(getActivePath(story, "missing-node")).toBeNull();
+  });
+});
+
 describe("storyHasEnding", () => {
   it("returns false for a fresh opening story and true once an ending exists", () => {
     const story = buildOpeningStory();
@@ -662,191 +740,6 @@ describe("storyHasEnding", () => {
 
     expect(storyHasEnding(finished.story)).toBe(true);
     expect(finished.story.nodes["scene-2"].isEnding).toBe(false);
-  });
-});
-
-describe("deleteBranch", () => {
-  function buildTwoBranchStory(): BranchingStory {
-    const story = buildOpeningStory();
-    const firstBranch = linkSuggestedContinuation(story, {
-      parentNodeId: "scene-1",
-      choiceId: "choice-1",
-      childNodeId: "scene-2",
-      childChoiceIds: ["choice-3", "choice-4"],
-      scene: {
-        text: "Mina and Pip stepped through the silver gate into the garden.",
-        mapLabel: "Silver Garden",
-        normalizedDecision: "Open the silver gate",
-        suggestions: ["Look for the fountain", "Follow the path"],
-      },
-      now: "2026-07-22T12:05:00.000Z",
-    });
-    if (!firstBranch.ok) throw new Error("setup failed");
-
-    const backAtRoot: BranchingStory = {
-      ...firstBranch.story,
-      currentNodeId: "scene-1",
-    };
-    const secondBranch = linkSuggestedContinuation(backAtRoot, {
-      parentNodeId: "scene-1",
-      choiceId: "choice-2",
-      childNodeId: "scene-3",
-      childChoiceIds: ["choice-5", "choice-6"],
-      scene: {
-        text: "Mina and Pip followed the singing fox into the deep woods.",
-        mapLabel: "Deep Woods",
-        normalizedDecision: "Follow the singing fox",
-        suggestions: ["Chase the fox", "Call out for help"],
-      },
-      now: "2026-07-22T12:06:00.000Z",
-    });
-    if (!secondBranch.ok) throw new Error("setup failed");
-    return secondBranch.story;
-  }
-
-  it("removes a complete subtree while preserving sibling branches and shared ancestors", () => {
-    const story = buildTwoBranchStory();
-    const withGrandchild = linkSuggestedContinuation(
-      { ...story, currentNodeId: "scene-2" },
-      {
-        parentNodeId: "scene-2",
-        choiceId: "choice-3",
-        childNodeId: "scene-4",
-        childChoiceIds: ["choice-7", "choice-8"],
-        scene: {
-          text: "They found the fountain bubbling with golden, glowing water.",
-          mapLabel: "Golden Fountain",
-          normalizedDecision: "Look for the fountain",
-          suggestions: ["Drink the water", "Toss in a coin"],
-        },
-        now: "2026-07-22T12:07:00.000Z",
-      }
-    );
-    expect(withGrandchild.ok).toBe(true);
-    if (!withGrandchild.ok) return;
-
-    const deleted = deleteBranch(
-      { ...withGrandchild.story, currentNodeId: "scene-3" },
-      "scene-2",
-      "2026-07-22T12:08:00.000Z"
-    );
-
-    expect(deleted.ok).toBe(true);
-    if (!deleted.ok) return;
-    expect(deleted.story.nodes["scene-2"]).toBeUndefined();
-    expect(deleted.story.nodes["scene-4"]).toBeUndefined();
-    expect(deleted.story.nodes["scene-3"]).toBeDefined();
-    expect(deleted.story.nodes["scene-1"]).toBeDefined();
-  });
-
-  it("clears the parent's dangling choice reference after deletion", () => {
-    const story = buildTwoBranchStory();
-
-    const deleted = deleteBranch(
-      story,
-      "scene-2",
-      "2026-07-22T12:08:00.000Z"
-    );
-
-    expect(deleted.ok).toBe(true);
-    if (!deleted.ok) return;
-    const repairedChoice = deleted.story.nodes["scene-1"].choices.find(
-      (choice) => choice.id === "choice-1"
-    );
-    expect(repairedChoice).toEqual({
-      id: "choice-1",
-      label: "Open the silver gate",
-      source: "suggested",
-    });
-  });
-
-  it("repairs the current node to the deleted subtree's parent when the current node was inside it", () => {
-    const story = buildTwoBranchStory();
-    const storyAtDeletedNode: BranchingStory = {
-      ...story,
-      currentNodeId: "scene-2",
-    };
-
-    const deleted = deleteBranch(
-      storyAtDeletedNode,
-      "scene-2",
-      "2026-07-22T12:08:00.000Z"
-    );
-
-    expect(deleted.ok).toBe(true);
-    if (!deleted.ok) return;
-    expect(deleted.story.currentNodeId).toBe("scene-1");
-  });
-
-  it("preserves the current node's location when it is outside the deleted subtree", () => {
-    const story = buildTwoBranchStory();
-    const storyAtSibling: BranchingStory = {
-      ...story,
-      currentNodeId: "scene-3",
-    };
-
-    const deleted = deleteBranch(
-      storyAtSibling,
-      "scene-2",
-      "2026-07-22T12:08:00.000Z"
-    );
-
-    expect(deleted.ok).toBe(true);
-    if (!deleted.ok) return;
-    expect(deleted.story.currentNodeId).toBe("scene-3");
-  });
-
-  it("rejects deleting the root node", () => {
-    const story = buildTwoBranchStory();
-
-    const deleted = deleteBranch(story, "scene-1", "2026-07-22T12:08:00.000Z");
-
-    expect(deleted).toEqual({ ok: false, reason: "root-protected" });
-  });
-
-  it("rejects deleting a node that does not exist", () => {
-    const story = buildTwoBranchStory();
-
-    const deleted = deleteBranch(
-      story,
-      "missing-node",
-      "2026-07-22T12:08:00.000Z"
-    );
-
-    expect(deleted).toEqual({ ok: false, reason: "node-not-found" });
-  });
-
-  it("removes a custom choice from its parent entirely rather than leaving it unlinked", () => {
-    const story = buildOpeningStory();
-    const withCustom = linkCustomContinuation(story, {
-      parentNodeId: "scene-1",
-      choiceId: "choice-custom-1",
-      childNodeId: "scene-2",
-      childChoiceIds: ["choice-3", "choice-4"],
-      scene: {
-        text: "Mina bravely tiptoed toward the humming rosebush instead.",
-        mapLabel: "Humming Rosebush",
-        normalizedDecision: "Tiptoe to the humming rosebush",
-        suggestions: ["Smell the roses", "Listen closer"],
-      },
-      now: "2026-07-22T12:05:00.000Z",
-    });
-    expect(withCustom.ok).toBe(true);
-    if (!withCustom.ok) return;
-
-    const deleted = deleteBranch(
-      withCustom.story,
-      "scene-2",
-      "2026-07-22T12:08:00.000Z"
-    );
-
-    expect(deleted.ok).toBe(true);
-    if (!deleted.ok) return;
-    expect(
-      deleted.story.nodes["scene-1"].choices.some(
-        (choice) => choice.id === "choice-custom-1"
-      )
-    ).toBe(false);
   });
 });
 
@@ -1226,24 +1119,5 @@ describe("getGenerationLimitStatus", () => {
       now: "2026-07-22T06:02:00.000Z",
     });
     expect(blockedRewrite).toEqual({ ok: false, reason: "tree-limit-reached" });
-  });
-
-  it("restores generation capacity after deleting a branch near the limit", () => {
-    const story = buildLinearStory(PATH_SCENE_LIMIT);
-    expect(
-      getGenerationLimitStatus(story, story.currentNodeId)?.pathLimitReached
-    ).toBe(true);
-
-    const leafId = story.currentNodeId;
-    const parentId = story.nodes[leafId].parentId!;
-    const deleted = deleteBranch(story, leafId, "2026-07-22T07:00:00.000Z");
-    expect(deleted.ok).toBe(true);
-    if (!deleted.ok) return;
-
-    const status = getGenerationLimitStatus(deleted.story, parentId);
-    expect(status?.pathLength).toBe(PATH_SCENE_LIMIT - 1);
-    expect(status?.pathLimitReached).toBe(false);
-    expect(status?.canFinish).toBe(true);
-    expect(status?.canRewrite).toBe(true);
   });
 });
