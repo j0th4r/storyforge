@@ -27,9 +27,7 @@ import {
   type LeafTurn,
 } from "../_lib/leaf-book";
 import { useMeasuredBookLayout } from "../_lib/use-book-layout";
-import PageFlipBook, {
-  type PageFlipBookHandle,
-} from "../_lib/vendor/react-pageflip/PageFlipBook";
+import PageFlipBook from "../_lib/vendor/react-pageflip/PageFlipBook";
 
 /** How long the "book is rewriting itself" notice stays up before it clears. */
 const REWRITE_NOTICE_DURATION_MS = 6000;
@@ -612,8 +610,6 @@ export default function StoryBook({
     return () => window.cancelAnimationFrame(id);
   }, [focusRequest]);
 
-  const pageFlipHandleRef = useRef<PageFlipBookHandle>(null);
-
   // A fresh closure every render (not memoized): `PageFlipBook` re-points
   // its own internal ref to whichever `onSettle` it was last given, so this
   // always sees the `position` in effect when the engine actually settles,
@@ -648,26 +644,6 @@ export default function StoryBook({
     if (nextSpreadIndex === null || nextSpreadIndex === spreadIndex) return;
     moveToSpread(nextSpreadIndex, false);
   }
-
-  // The engine is driven imperatively to match `position` — never the other
-  // way around. Guarded by the engine's own current page so a render caused
-  // by something other than a position change (a leaf's content changing,
-  // say) never re-issues a redundant turn, and so a direct-manipulation turn
-  // already reflected in `position` (via `handleUserTurn`) is not re-sent
-  // back at the engine that just produced it.
-  useEffect(() => {
-    const handle = pageFlipHandleRef.current;
-    if (!handle) return;
-    const resolved = resolveLeafSpread(leaves, position.spreadIndex, layout);
-    if (!resolved) return;
-    const targetPageIndex = leafPageIndex(resolved.leaves[0], layout);
-    if (handle.getCurrentPageIndex() === targetPageIndex) return;
-    if (position.animate && !reducedMotion) {
-      handle.flip(targetPageIndex);
-    } else {
-      handle.turnToPage(targetPageIndex);
-    }
-  }, [position, leaves, layout, reducedMotion]);
 
   const resolvedSpread = resolveLeafSpread(leaves, spreadIndex, layout);
   const hiddenKeys = new Set(
@@ -759,8 +735,14 @@ export default function StoryBook({
           // the engine is constructed once per instance
           // (plans/page-flip-book.md, "Ownership of position").
           key={`${layout}-${reducedMotion}`}
-          ref={pageFlipHandleRef}
           leaves={leaves}
+          // The app owns the displayed position and the book is told to match
+          // it — declaratively, so the binding can order building its page
+          // list and moving within it. Commanding it imperatively could not:
+          // the engine is built a commit after this component first asks for
+          // a page, and those first commands were silently dropped.
+          page={leafPageIndex(spread.leaves[0], layout)}
+          animate={position.animate && !reducedMotion}
           onSettle={handleSettle}
           onUserTurn={handleUserTurn}
           settings={{

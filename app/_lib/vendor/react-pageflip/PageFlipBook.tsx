@@ -47,14 +47,9 @@
  *   the reason this binding is ours to own rather than depend on.
  */
 
-import React, {
-  forwardRef,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-} from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { PageFlip, type FlipSetting } from "page-flip";
+import { classifyFlipEvent } from "./flip-events";
 
 export type PageFlipEngineSettings = Pick<
   FlipSetting,
@@ -69,22 +64,21 @@ export type PageFlipEngineSettings = Pick<
   | "mobileScrollSupport"
 >;
 
-export type PageFlipBookHandle = {
-  /** The engine's own current page index, or null before it has mounted. */
-  getCurrentPageIndex: () => number | null;
-  /** Re-seats the engine on a page instantly, with no flip animation. */
-  turnToPage: (pageIndex: number) => void;
-  /** Turns the engine to a page with its flip animation. */
-  flip: (pageIndex: number) => void;
-};
-
 type Props = {
   /** Identifies the leaf structure this book should show. A new reference
    *  here means the leaf list itself changed — a scene written, a jump, a
-   *  Rewrite — and the engine is reloaded. Anything else (the app moving the
+   *  Rewrite — and the engine is rebuilt. Anything else (the app moving the
    *  displayed position) leaves this the same reference and does not touch
    *  the engine's page list. */
   leaves: readonly unknown[];
+  /** The page index the app wants on display. This binding is declarative:
+   *  it seats or turns the engine to match, and owns the ordering between
+   *  building the page list and moving within it. The app never commands the
+   *  engine directly — see `page` in the module doc. */
+  page: number;
+  /** Whether reaching `page` should animate. Ignored when the engine has to
+   *  be built or rebuilt to reach it and no previous page exists. */
+  animate: boolean;
   settings: PageFlipEngineSettings;
   /** Fired when a turn *this binding commanded* (`turnToPage` / `flip`,
    *  called through the handle) lands. `StoryBook` never uses this to move
@@ -102,66 +96,105 @@ type Props = {
   children: React.ReactNode;
 };
 
-const PageFlipBook = forwardRef<PageFlipBookHandle, Props>(
-  function PageFlipBook(
-    { leaves, settings, onSettle, onUserTurn, className, children },
-    ref
-  ) {
-    const containerRef = useRef<HTMLDivElement>(null);
-    const leafElements = useRef<HTMLElement[]>([]);
-    const pageFlip = useRef<PageFlip | null>(null);
-    const onSettleRef = useRef(onSettle);
+function PageFlipBook({
+  leaves,
+  page,
+  animate,
+  settings,
+  onSettle,
+  onUserTurn,
+  className,
+  children,
+}: Props) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  // Indexed by leaf position, never appended to. An append-only list drifts
+  // the moment React re-attaches a ref without the clearing effect having run
+  // in between (a Strict Mode double-invoke does exactly that), and a drifted
+  // list is not a cosmetic problem: it is handed straight to the engine as
+  // the definitive page list, and `HTMLUI` empties its own container and
+  // re-appends only what it is given. A short or duplicated list therefore
+  // drops React-owned nodes out of the document for good.
+  const leafElements = useRef<(HTMLElement | null)[]>([]);
+  const pageFlip = useRef<PageFlip | null>(null);
+  // The engine's `flip` handler is registered once per engine and closes over
+  // these, so they are kept current through refs rather than re-registered.
+  // Synced in an effect declared before the build effect below, so a rebuild
+  // in the same commit always sees the callbacks from this render.
+  const onSettleRef = useRef(onSettle);
+  const onUserTurnRef = useRef(onUserTurn);
+  useEffect(() => {
     onSettleRef.current = onSettle;
-    const onUserTurnRef = useRef(onUserTurn);
     onUserTurnRef.current = onUserTurn;
-    // The page index the app last commanded, or null once that command has
-    // settled. Starts at `settings.startPage`: the engine loads onto that
-    // page itself, and if its setup fires a `flip` event of its own for it
-    // before any real command, that event should still read as settled
-    // rather than as a child-initiated turn.
-    const expectedPageRef = useRef<number | null>(settings.startPage);
-    const [renderedLeaves, setRenderedLeaves] = useState<React.ReactNode>(null);
+  });
+  // The page index this binding last commanded, or null once that command has
+  // settled. A `flip` event reporting exactly this page is the matching
+  // commanded settle; everything else is a turn the child made directly.
+  const expectedPageRef = useRef<number | null>(null);
+  // False until the current engine has taken its first seat. Reset on every
+  // rebuild, since each new engine loads its page list the same way.
+  const engineReady = useRef(false);
+  // The leaf list the engine's pages were last built from. Until this matches
+  // the current one, the engine's page indices mean something different from
+  // the app's and must not be commanded.
+  const loadedLeaves = useRef<readonly unknown[] | null>(null);
+  const [renderedLeaves, setRenderedLeaves] = useState<React.ReactNode>(null);
+  // Bumped once the engine has been built, so reconciliation runs in a later
+  // commit — by which point `loadFromHTML` has started the renderer and a
+  // `flip` will actually play.
+  const [engineGeneration, setEngineGeneration] = useState(0);
 
-    useImperativeHandle(ref, () => ({
-      getCurrentPageIndex: () => pageFlip.current?.getCurrentPageIndex() ?? null,
-      turnToPage: (pageIndex: number) => {
-        expectedPageRef.current = pageIndex;
-        pageFlip.current?.turnToPage(pageIndex);
-      },
-      flip: (pageIndex: number) => {
-        expectedPageRef.current = pageIndex;
-        pageFlip.current?.flip(pageIndex);
-      },
-    }));
-
-    // Collects each leaf's real DOM node via a cloned ref, the way upstream
-    // does. Runs only when the leaf structure itself changes — see the
-    // `leaves` prop doc above.
-    useEffect(() => {
-      leafElements.current = [];
-      setRenderedLeaves(
-        React.Children.map(children, (child) =>
-          React.cloneElement(
-            child as React.ReactElement<{ ref?: React.Ref<HTMLElement> }>,
-            {
-              ref: (node: HTMLElement | null) => {
-                if (node) leafElements.current.push(node);
-              },
-            }
-          )
+  // Collects each leaf's real DOM node via a cloned ref, the way upstream
+  // does, but by index rather than by appending. Runs only when the leaf
+  // structure itself changes — see the `leaves` prop doc above.
+  useEffect(() => {
+    leafElements.current = new Array(leaves.length).fill(null);
+    setRenderedLeaves(
+      React.Children.map(children, (child, index) =>
+        React.cloneElement(
+          child as React.ReactElement<{ ref?: React.Ref<HTMLElement> }>,
+          {
+            ref: (node: HTMLElement | null) => {
+              leafElements.current[index] = node;
+            },
+          }
         )
-      );
-      // `children` deliberately excluded: it is a new array on every render,
-      // and `leaves` is this effect's real dependency (see the prop doc).
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [leaves]);
+      )
+    );
+    // `children` deliberately excluded: it is a new array on every render,
+    // and `leaves` is this effect's real dependency (see the prop doc).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaves]);
 
-    useEffect(() => {
-      if (leafElements.current.length === 0 || !containerRef.current) return;
+  // Builds the engine, and hands it the new page list whenever the leaves
+  // change. The list it is given must be exactly the nodes React is rendering
+  // now and nothing else: `HTMLUI.updateItems` empties its own container with
+  // `innerHTML = ''` and re-appends only what it was handed, so a list that
+  // has drifted from React's children silently drops leaves out of the
+  // document while React still believes they are mounted. Keeping
+  // `leafElements` indexed rather than appended is what makes that list
+  // trustworthy — see its declaration above.
+  useEffect(() => {
+    const container = containerRef.current;
+    const items = leafElements.current;
+    // Every leaf must have reported its node. A partial list would be taken
+    // by the engine as the whole book.
+    if (!container || items.length !== leaves.length) return;
+    if (items.some((item) => item === null)) return;
+    const elements = items as HTMLElement[];
 
-      if (!pageFlip.current) {
-        pageFlip.current = new PageFlip(containerRef.current, {
+    if (pageFlip.current) {
+      // Reloading the page list re-seats the engine on the page it was
+      // already showing and emits a `flip` saying so. That describes the
+      // reload, not a turn the child made, so it is claimed as a commanded
+      // settle — left unclaimed it reports as direct manipulation and drags
+      // the app's position back to wherever the engine happened to be,
+      // which is how a newly written scene ended up several pages behind.
+      expectedPageRef.current = pageFlip.current.getCurrentPageIndex();
+      pageFlip.current.updateFromHtml(elements);
+    } else {
+        pageFlip.current = new PageFlip(container, {
           ...settings,
+          startPage: page,
           // `page-flip`'s `SizeType` is a TS `const enum`: it inlines to
           // this exact string at compile time in the *engine's own*
           // package and is not re-exported as a runtime value, so it can't
@@ -183,37 +216,67 @@ const PageFlipBook = forwardRef<PageFlipBookHandle, Props>(
         });
         pageFlip.current.on("flip", (e) => {
           const pageIndex = e.data as number;
-          if (expectedPageRef.current === pageIndex) {
+          const meaning = classifyFlipEvent({
+            pageIndex,
+            expectedPage: expectedPageRef.current,
+            engineReady: engineReady.current,
+          });
+          if (meaning === "settle") {
             expectedPageRef.current = null;
+            engineReady.current = true;
             onSettleRef.current(pageIndex);
-          } else {
+          } else if (meaning === "user-turn") {
             onUserTurnRef.current(pageIndex);
           }
         });
-        pageFlip.current.loadFromHTML(leafElements.current);
-      } else {
-        pageFlip.current.updateFromHtml(leafElements.current);
-      }
-      // `settings` intentionally excluded: the engine is constructed once
-      // per mount (see the module doc above) — StoryBook remounts this
-      // component instead of reconfiguring it in place.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [renderedLeaves]);
+        expectedPageRef.current = page;
+        engineReady.current = false;
+        pageFlip.current.loadFromHTML(elements);
+    }
 
-    useEffect(() => {
-      return () => {
-        pageFlip.current?.off("flip");
-        pageFlip.current?.destroy();
-        pageFlip.current = null;
-      };
-    }, []);
+    loadedLeaves.current = leaves;
+    setEngineGeneration((generation) => generation + 1);
+    // `settings` intentionally excluded: it is fixed for the lifetime of this
+    // component — StoryBook remounts this component (via `key`) when layout
+    // or motion preference changes rather than reconfiguring it in place.
+    // `page`/`animate` are excluded too: wanting a different page must not
+    // reload the engine's page list — that is the reconcile effect's job.
+    // Only `page`'s value at build time matters here, as the seat the engine
+    // opens on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renderedLeaves, leaves]);
 
-    return (
-      <div ref={containerRef} className={className}>
-        {renderedLeaves}
-      </div>
-    );
-  }
-);
+  // Moves the engine to the page the app wants. Runs after the build effect's
+  // commit, so the renderer is started and a `flip` will actually play.
+  useEffect(() => {
+    const engine = pageFlip.current;
+    if (!engine) return;
+    // A scene written while the child is reading gives the app its new page
+    // before the engine has been handed the leaves that page belongs to.
+    // Commanding it now would name a page the engine does not have; it
+    // clamps to its last one and announces that as a turn, which reads as
+    // the child having flipped backwards. The build effect above bumps
+    // `engineGeneration` once the lists agree, bringing this straight back.
+    if (loadedLeaves.current !== leaves) return;
+    if (engine.getCurrentPageIndex() === page) return;
+    expectedPageRef.current = page;
+    if (animate) engine.flip(page);
+    else engine.turnToPage(page);
+  }, [page, animate, engineGeneration, leaves]);
+
+  useEffect(() => {
+    return () => {
+      pageFlip.current?.off("flip");
+      pageFlip.current?.destroy();
+      pageFlip.current = null;
+    };
+  }, []);
+
+  return (
+    <div ref={containerRef} className={className}>
+      {renderedLeaves}
+    </div>
+  );
+}
 
 export default PageFlipBook;
