@@ -7,7 +7,6 @@ export const CUSTOM_CHOICE_MAX_LENGTH = 160;
 
 export default function StoryChoices({
   node,
-  pending,
   error,
   customChoiceError,
   finishError,
@@ -27,7 +26,6 @@ export default function StoryChoices({
   onCancelRewrite,
 }: {
   node: SceneNode;
-  pending: boolean;
   error: string | null;
   customChoiceError: string | null;
   finishError: string | null;
@@ -61,7 +59,9 @@ export default function StoryChoices({
   );
   const trimmedCustomValue = customValue.trim();
   const remainingCharacters = CUSTOM_CHOICE_MAX_LENGTH - customValue.length;
-  const busy = pending || rewritePending;
+  // The Choices only render outside a Scene write (`app/_lib/choices-slot.ts`),
+  // so a rewrite in flight is the one busy state left to guard against here.
+  const busy = rewritePending;
   const canSubmitCustom =
     !busy &&
     canGenerateContinuation &&

@@ -20,6 +20,7 @@ import {
   type StoryChoice,
 } from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
+import { resolveChoicesSlot } from "../_lib/choices-slot";
 import type { LeafLayout } from "../_lib/leaf-book";
 import {
   loadStory,
@@ -40,6 +41,7 @@ import {
   type RewriteGenerationResult,
 } from "../_lib/story-generation";
 import Confetti from "./Confetti";
+import SceneBeingWritten from "./SceneBeingWritten";
 import StoryBook from "./StoryBook";
 import StoryChoices from "./StoryChoices";
 import StoryPaths from "./StoryPaths";
@@ -203,58 +205,6 @@ function isSafetyRejectionPayload(payload: unknown): boolean {
     payload.error !== null &&
     "code" in payload.error &&
     payload.error.code === "safety-rejection"
-  );
-}
-
-function PendingScene({
-  choiceLabel,
-  onCancel,
-}: {
-  choiceLabel: string;
-  onCancel: () => void;
-}) {
-  return (
-    <article
-      aria-busy="true"
-      className="mt-8 overflow-hidden rounded-lg border-2 border-indigo-200 bg-white shadow-md"
-    >
-      <div className="border-b border-indigo-100 bg-indigo-50 px-6 py-4 sm:px-9">
-        <p className="text-sm font-bold uppercase text-indigo-600">
-          Following your choice
-        </p>
-        <p className="mt-1 [overflow-wrap:anywhere] font-display text-xl font-bold text-indigo-950">
-          {choiceLabel}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-9">
-        <div className="flex items-center gap-4">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={72}
-            height={72}
-            className="sf-float shrink-0"
-          />
-          <div>
-            <p className="font-display text-xl font-bold text-indigo-950">
-              Sparkle is writing the next scene...
-            </p>
-            <div aria-hidden="true" className="mt-3 flex gap-2">
-              <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-amber-400" />
-              <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-sky-400 [animation-delay:160ms]" />
-              <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-rose-400 [animation-delay:320ms]" />
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-full border-2 border-indigo-200 px-5 py-2 font-bold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-        >
-          Cancel
-        </button>
-      </div>
-    </article>
   );
 }
 
@@ -1496,9 +1446,6 @@ export default function StoryGame({
     const path =
       getActivePath(story) ?? [story.nodes[story.rootNodeId]].filter(Boolean);
     const currentNode = path[path.length - 1];
-    const pending =
-      inlineGeneration.status === "pending" &&
-      inlineGeneration.parentNodeId === currentNode.id;
     const isCurrentNodeError =
       inlineGeneration.status === "error" &&
       inlineGeneration.parentNodeId === currentNode.id;
@@ -1544,51 +1491,56 @@ export default function StoryGame({
             ? "This path is almost full. Finish this adventure to give it a satisfying ending."
             : null;
 
-    const choicesContent = (
-      <>
-        {pending && (
-          <PendingScene
-            choiceLabel={inlineGeneration.choiceLabel}
-            onCancel={cancelInlineGeneration}
-          />
-        )}
+    // One slot, one occupant: while a Scene is being written the Choices give
+    // way to that state rather than sitting above it, so a child can never tap
+    // a Choice that no longer applies (`app/_lib/choices-slot.ts`).
+    const slot = resolveChoicesSlot({
+      currentNodeId: currentNode.id,
+      currentNodeIsEnding: currentNode.isEnding,
+      sceneWriting: inlineGeneration,
+    });
 
-        {currentNode.isEnding ? (
-          <div className="mt-8 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-6 text-center">
-            <p className="font-display text-xl font-bold text-emerald-800">
-              This path has reached its ending!
-            </p>
-            <p className="mt-2 text-emerald-700">
-              Explore Story Paths to revisit an earlier decision and
-              discover another ending.
-            </p>
-          </div>
-        ) : (
-          <StoryChoices
-            key={currentNode.id}
-            node={currentNode}
-            pending={pending}
-            error={inlineError}
-            customChoiceError={customChoiceError}
-            finishError={finishError}
-            canRewrite={canRewriteCurrentNode}
-            rewritePending={isCurrentNodeRewritePending}
-            rewriteError={currentNodeRewriteError}
-            canGenerateContinuation={canGenerateContinuation}
-            canGenerateEnding={canGenerateEnding}
-            limitMessage={limitMessage}
-            onChoose={chooseSuggestion}
-            onRetry={retryContinuation}
-            onSubmitCustomChoice={submitCustomChoice}
-            onFinish={finishAdventure}
-            onRetryFinish={retryFinish}
-            onRewrite={() => void generateRewrite(currentNode.id)}
-            onRetryRewrite={retryRewrite}
-            onCancelRewrite={cancelRewrite}
-          />
-        )}
-      </>
-    );
+    const choicesContent =
+      slot.kind === "writing" ? (
+        <SceneBeingWritten
+          // The book's own page in `spread`, the app's canvas in `single`.
+          surface={layout === "spread" ? "paper" : "app"}
+          choiceLabel={slot.choiceLabel}
+          onCancel={cancelInlineGeneration}
+        />
+      ) : slot.kind === "ending" ? (
+        <div className="mt-8 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-6 text-center">
+          <p className="font-display text-xl font-bold text-emerald-800">
+            This path has reached its ending!
+          </p>
+          <p className="mt-2 text-emerald-700">
+            Explore Story Paths to revisit an earlier decision and discover
+            another ending.
+          </p>
+        </div>
+      ) : (
+        <StoryChoices
+          key={currentNode.id}
+          node={currentNode}
+          error={inlineError}
+          customChoiceError={customChoiceError}
+          finishError={finishError}
+          canRewrite={canRewriteCurrentNode}
+          rewritePending={isCurrentNodeRewritePending}
+          rewriteError={currentNodeRewriteError}
+          canGenerateContinuation={canGenerateContinuation}
+          canGenerateEnding={canGenerateEnding}
+          limitMessage={limitMessage}
+          onChoose={chooseSuggestion}
+          onRetry={retryContinuation}
+          onSubmitCustomChoice={submitCustomChoice}
+          onFinish={finishAdventure}
+          onRetryFinish={retryFinish}
+          onRewrite={() => void generateRewrite(currentNode.id)}
+          onRetryRewrite={retryRewrite}
+          onCancelRewrite={cancelRewrite}
+        />
+      );
 
     return (
       <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">

@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { type BranchingStory } from "../_lib/branching-story";
 import { highlightAnswers } from "../_lib/highlight";
 import { LEAF_DIMENSIONS } from "../_lib/leaf-geometry";
@@ -277,25 +278,36 @@ function ChoicesRecord({ leaf }: { leaf: LeafChoices }) {
 
 /**
  * The Choices Page facing a Scene (CONTEXT.md). Only exists in `spread`
- * layout. The live decision point — the current scene's Choices Page — shows
- * `liveContent` (the same choices, pending-write and ending markup StoryGame
- * renders below the book in `single` layout); every other Choices Page is a
- * turned-back-to record. The interactive content is wrapped in a zone that
- * stops pointer events from reaching the flip engine, which otherwise claims
- * them to drive dragging — a text input inside would not reliably receive
- * touch otherwise (plans/page-flip-book.md, "Interaction"). Drag still works
- * from this Leaf's own margins and corners, outside the wrapped zone.
+ * layout. The live decision point — the current scene's Choices Page — hosts
+ * `choicesContent` (the same choices, pending-write and ending markup
+ * StoryGame renders below the book in `single` layout) via a portal from
+ * `StoryBook`, rather than taking it as a prop directly: `PageFlipBook` only
+ * re-renders its `children` when the leaf structure changes (see that
+ * binding's module doc), so a prop here would sit frozen between scene
+ * writes and never show the wait or a failure. The portal's target is this
+ * Leaf's own host node, handed back through `liveContentHostRef` once
+ * mounted — content poured into it updates on every `StoryBook` render,
+ * independent of when the engine's page list itself is rebuilt. Every other
+ * Choices Page is a turned-back-to record. The host is wrapped in a zone
+ * that stops pointer events from reaching the flip engine, which otherwise
+ * claims them to drive dragging — a text input inside would not reliably
+ * receive touch otherwise (plans/page-flip-book.md, "Interaction"). Drag
+ * still works from this Leaf's own margins and corners, outside the wrapped
+ * zone.
  */
 const ChoicesLeaf = forwardRef<
   HTMLElement,
   {
     leaf: LeafChoices;
     isCurrent: boolean;
-    liveContent: React.ReactNode;
+    liveContentHostRef: (el: HTMLDivElement | null) => void;
     inert: boolean;
     domRef: (el: HTMLElement | null) => void;
   }
->(function ChoicesLeaf({ leaf, isCurrent, liveContent, inert, domRef }, forwardedRef) {
+>(function ChoicesLeaf(
+  { leaf, isCurrent, liveContentHostRef, inert, domRef },
+  forwardedRef
+) {
   function stopForEngine(event: React.SyntheticEvent) {
     event.stopPropagation();
   }
@@ -312,12 +324,11 @@ const ChoicesLeaf = forwardRef<
     >
       {isCurrent ? (
         <div
+          ref={liveContentHostRef}
           onPointerDown={stopForEngine}
           onPointerMove={stopForEngine}
           onTouchStart={stopForEngine}
-        >
-          {liveContent}
-        </div>
+        />
       ) : (
         <ChoicesRecord leaf={leaf} />
       )}
@@ -400,9 +411,10 @@ export default function StoryBook({
   /**
    * The live choices, pending-write, or ending markup for the current scene
    * — the same content StoryGame renders below the book in `single` layout.
-   * Placed on the current scene's Choices Page in `spread` layout instead;
-   * ignored below the tablet breakpoint, where there is no Choices Page to
-   * hold it (CONTEXT.md).
+   * Placed on the current scene's Choices Page in `spread` layout instead
+   * (via a portal into that Leaf's already-mounted DOM node — see
+   * `choicesHost` below); ignored below the tablet breakpoint, where there
+   * is no Choices Page to hold it (CONTEXT.md).
    */
   choicesContent: React.ReactNode;
   /**
@@ -475,6 +487,11 @@ export default function StoryBook({
   // through the flip engine).
   const focusedLeafKeyRef = useRef<string | null>(null);
   const bookWrapRef = useRef<HTMLDivElement>(null);
+  // The current scene's Choices Page's own host node, once mounted — the
+  // portal target `choicesContent` is poured into (see `ChoicesLeaf`'s
+  // module doc). State, not a ref: StoryBook must re-render when it changes
+  // so the portal follows the current Choices Page across a navigation.
+  const [choicesHost, setChoicesHost] = useState<HTMLDivElement | null>(null);
   const [previousLeaves, setPreviousLeaves] = useState<readonly Leaf[]>(leaves);
   const [rewriteNotice, setRewriteNotice] = useState<{
     text: string;
@@ -793,7 +810,7 @@ export default function StoryBook({
                   key={key}
                   leaf={leaf}
                   isCurrent={leaf.scene.id === story.currentNodeId}
-                  liveContent={choicesContent}
+                  liveContentHostRef={setChoicesHost}
                   inert={hiddenKeys.has(key)}
                   domRef={(el) => {
                     if (el) leafDomRefs.current.set(key, el);
@@ -816,6 +833,12 @@ export default function StoryBook({
             );
           })}
         </PageFlipBook>
+
+        {/* Poured into the current Choices Page's own host node rather than
+            passed as a prop into the engine's page list, so it updates on
+            every render regardless of when that list is next rebuilt (see
+            `ChoicesLeaf`'s module doc). */}
+        {choicesHost && createPortal(choicesContent, choicesHost)}
 
         {reformAnim && (
           // The pages ahead visibly re-forming, laid over the already-
