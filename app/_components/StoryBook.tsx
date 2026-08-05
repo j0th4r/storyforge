@@ -25,7 +25,7 @@ import {
   type LeafSpread,
   type LeafTurn,
 } from "../_lib/leaf-book";
-import { useBookLayout } from "../_lib/use-book-layout";
+import { useMeasuredBookLayout } from "../_lib/use-book-layout";
 import PageFlipBook, {
   type PageFlipBookHandle,
 } from "../_lib/vendor/react-pageflip/PageFlipBook";
@@ -391,6 +391,7 @@ export default function StoryBook({
   newSceneId,
   navigatedSceneId,
   choicesContent,
+  onLayoutChange,
 }: {
   story: BranchingStory;
   /** A scene Sparkle has just finished writing, or null. */
@@ -405,9 +406,21 @@ export default function StoryBook({
    * hold it (CONTEXT.md).
    */
   choicesContent: React.ReactNode;
+  /**
+   * Told whenever the measured layout changes, so StoryGame can put
+   * `choicesContent` in the right place — it needs the same value this
+   * component derives from measuring its own container, not a second,
+   * independently-derived guess.
+   */
+  onLayoutChange?: (layout: LeafLayout) => void;
 }) {
-  const layout = useBookLayout();
+  const sectionRef = useRef<HTMLElement>(null);
+  const { layout, scale } = useMeasuredBookLayout(sectionRef);
   const reducedMotion = usePrefersReducedMotion();
+
+  useEffect(() => {
+    onLayoutChange?.(layout);
+  }, [layout, onLayoutChange]);
 
   // A path that cannot be resolved falls back to the opening scene, so the
   // child is never left holding an empty book.
@@ -709,17 +722,32 @@ export default function StoryBook({
       : `Page ${currentScenePosition + 1} of ${sceneCount}`;
 
   const dims = LEAF_DIMENSIONS[layout];
+  const naturalWidth = layout === "spread" ? dims.width * 2 : dims.width;
 
   return (
-    <section aria-label={`${story.title}, storybook`}>
+    <section aria-label={`${story.title}, storybook`} ref={sectionRef}>
       <div
         ref={bookWrapRef}
         className="sf-book-wrap mx-auto"
         style={{
-          width: layout === "spread" ? dims.width * 2 : dims.width,
+          width: naturalWidth * scale,
+          height: dims.height * scale,
           maxWidth: "100%",
         }}
       >
+        {/* The engine lays out at its natural, unscaled size — the box
+            dimensions and the font size (Tailwind's `sm:` step) it was
+            budgeted against never change — and this wrapper alone shrinks
+            the paint to fit, so a narrow container never changes how much
+            text fits a page (`use-book-layout.ts`). */}
+        <div
+          style={{
+            width: naturalWidth,
+            height: dims.height,
+            transform: `scale(${scale})`,
+            transformOrigin: "top left",
+          }}
+        >
         <PageFlipBook
           // Remounted — a fresh engine constructed — whenever layout or
           // motion preference changes, rather than reconfigured in place:
@@ -814,6 +842,7 @@ export default function StoryBook({
             }
           />
         )}
+        </div>
       </div>
 
       {rewriteNotice && (

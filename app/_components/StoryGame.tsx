@@ -20,7 +20,7 @@ import {
   type StoryChoice,
 } from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
-import { useBookLayout } from "../_lib/use-book-layout";
+import type { LeafLayout } from "../_lib/leaf-book";
 import {
   loadStory,
   readStoryLibrary,
@@ -267,7 +267,10 @@ export default function StoryGame({
 }) {
   const router = useRouter();
   const category = getCategory(slug)!;
-  const layout = useBookLayout();
+  // Told by StoryBook once it measures its own container (`use-book-layout.ts`)
+  // — a real measurement can only be taken from one DOM node, so this must
+  // consume StoryBook's value rather than deriving its own.
+  const [layout, setLayout] = useState<LeafLayout>("spread");
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   // Starts on "questions" (or "restoring" for a saved-story link) so the
@@ -1637,6 +1640,7 @@ export default function StoryGame({
                 newSceneId={newSceneId}
                 navigatedSceneId={navigatedSceneId}
                 choicesContent={choicesContent}
+                onLayoutChange={setLayout}
               />
 
               {/* Above the tablet breakpoint the current scene's Choices

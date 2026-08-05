@@ -315,8 +315,9 @@ body {
   );
 }
 
-/* The positioned ancestor for the re-form overlay below, which is laid over
-   the whole book rather than one Leaf. */
+/* Sized to the book's scaled footprint (StoryBook.tsx); the re-form overlay
+   below sits inside the natural-size child this wraps, which establishes its
+   own positioned ancestor via its `transform`. */
 .sf-book-wrap {
   position: relative;
 }
