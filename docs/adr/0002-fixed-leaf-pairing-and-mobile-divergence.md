@@ -89,9 +89,8 @@ is to not build a Choices Page at all in the single-leaf layout.
   must never share a focus/inertness registry key (`leafKey` in
   `StoryBook.tsx` suffixes the Choices Page's key) — a wrinkle every future
   change to that registry has to keep in mind.
-- Any future change to what a Choices Page shows (e.g. the out-of-scope
-  "live branching from a Choices Page turned back to") has exactly one
-  seam to change it in: the `isCurrent` check in `StoryBook.tsx`'s
+- Any future change to what a Choices Page shows has exactly one seam to change
+  it in: the `isCurrent` check in `StoryBook.tsx`'s
   `ChoicesLeaf`, derived from `takenChoiceId`/`story.currentNodeId`, not a
   scattered set of per-state conditionals.
 - The single/spread divergence means a future feature aimed at "the Choices

@@ -6,7 +6,8 @@ Accepted
 
 ## Context
 
-`StoryPaths` (the map sidebar) sits beside the book in a CSS grid
+Your Story So Far (the read-only tracker implemented by `StoryPaths`) sits beside
+the book in a CSS grid
 (`StoryGame.tsx`, `grid-cols-[minmax(0,1fr)_20rem]`). The page-flip engine
 (`plans/page-flip-book.md`) hard-pins its inner node to a static 1120px
 spread width regardless of the grid column's actual available space, and
@@ -33,8 +34,8 @@ floor (twice `single` mode's native leaf width) it falls back fully to
 preserves capacity but shrinks read-aloud prose on the devices where it most
 needs to stay large."* That rejection was written when the book's only
 competition for horizontal space was the viewport edge — nothing sat beside
-it forcing a squeeze at desktop-class widths. With `StoryPaths` now a fixed
-20rem column beside the book, the choice is no longer "full-size prose vs.
+it forcing a squeeze at desktop-class widths. With the tracker now a fixed 20rem
+column beside the book, the choice is no longer "full-size prose vs.
 transform-shrunk prose" in isolation; it is "transform-shrunk prose vs. a
 page bleeding, unreadably, under an opaque sidebar." The latter is strictly
 worse than a bounded shrink.

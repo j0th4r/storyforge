@@ -26,8 +26,10 @@ Separately, `react-pageflip`'s binding rebuilds its entire ref collection and
 calls `page-flip`'s `updateFromHtml` on every `children` change — and because
 `children` is a fresh array on every React render, in practice this means
 "on every render", not just on renders that changed which leaves exist. The
-leaf list changes on nearly every adventure move (a scene written, a jump, a
-Rewrite), so this is exactly the path Rewrite exercises hardest.
+leaf list changes whenever the book grows or its structure changes, while page
+turns and other state updates render the same leaves repeatedly. This makes the
+binding's update path central to the reading experience rather than an obscure
+edge case.
 
 ## Decision
 

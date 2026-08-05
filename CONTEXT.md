@@ -1,8 +1,8 @@
 # StoryForge
 
-A story game for children. A child answers a few questions, and a story is written
-for them one scene at a time, branching wherever they make a choice. The story is
-read as a book.
+A story game for children. A child answers a few questions, and a linear story is
+written for them one Scene at a time as they make choices, moving forward until
+they reach an Ending. The story is read as a book.
 
 ## Language
 
@@ -24,8 +24,7 @@ adventure. Includes options the child writes themselves.
 _Avoid_: Suggestion, option, branch
 
 **Ending**:
-A scene that offers no choices. A path may reach several different endings across
-an adventure.
+A Scene that offers no choices and completes the Adventure.
 _Avoid_: Conclusion, finish
 
 **Active Path**:
@@ -36,8 +35,8 @@ _Avoid_: History, trail, breadcrumb
 **Your Story So Far**:
 The panel beside the book listing the Active Path, one row per Scene in reading
 order. A tracker, not a control: rows are not interactive, and nothing in the
-panel can jump the child elsewhere or remove anything. Rereading happens by
-turning the book's pages, not by picking from this panel.
+panel can jump the child back, remove a Scene, or restore an alternate path.
+Rereading happens by turning the book's pages, not by picking from this panel.
 _Avoid_: Story Paths, map, tree, history panel
 
 **Sparkle**:
