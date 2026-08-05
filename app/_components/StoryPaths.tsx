@@ -1,11 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import {
-  getActivePath,
-  PATH_SCENE_LIMIT,
-  type BranchingStory,
-} from "../_lib/branching-story";
+import { getActivePath, type BranchingStory } from "../_lib/branching-story";
 
 export default function StoryPaths({
   story,
@@ -38,7 +34,8 @@ export default function StoryPaths({
           </div>
           {path && (
             <span className="rounded-full bg-sky-100 px-2 py-1 text-xs font-bold text-sky-700">
-              {path.length} of {PATH_SCENE_LIMIT} scenes
+              {readingScenePosition === null ? 0 : readingScenePosition + 1} of{" "}
+              {path.length} scenes
             </span>
           )}
         </div>
