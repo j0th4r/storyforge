@@ -2,8 +2,32 @@
 
 import { useId, useRef, useState } from "react";
 import type { SceneNode, StoryChoice } from "../_lib/branching-story";
+import Button from "./ui/Button";
+import ChoiceButton from "./ui/ChoiceButton";
+import Eyebrow from "./ui/Eyebrow";
 
 export const CUSTOM_CHOICE_MAX_LENGTH = 160;
+
+/**
+ * A notice on paper. The source design defines no semantic red or green, so a
+ * limit and a failure both take the same recessed paper band and are separated
+ * by their words, not their color.
+ */
+function PaperNotice({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`rounded-md border border-paper-4 bg-paper-2 p-5 text-center ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
 
 export default function StoryChoices({
   node,
@@ -52,6 +76,10 @@ export default function StoryChoices({
     trimmedCustomValue.length > 0 &&
     customValue.length <= CUSTOM_CHOICE_MAX_LENGTH;
 
+  // When no new scene can be written, finishing is the only way forward — so
+  // it stops being a quiet aside and becomes the page's one primary action.
+  const finishIsOnlyWayForward = !canGenerateContinuation && canGenerateEnding;
+
   function openCustomChoice() {
     setIsCustomOpen(true);
   }
@@ -69,70 +97,48 @@ export default function StoryChoices({
   }
 
   return (
-    <section
-      aria-labelledby={`next-choices-${node.id}`}
-      className="mt-8"
-    >
+    <section aria-labelledby={`next-choices-${node.id}`} className="mt-8">
       {limitMessage && (
-        <p
-          role="status"
-          className="mb-5 rounded-lg border-2 border-amber-200 bg-amber-50 px-4 py-3 text-center font-semibold text-amber-900"
-        >
-          {limitMessage}
-        </p>
+        <PaperNotice className="mb-5">
+          <p role="status" className="text-base leading-body font-bold text-ink-1">
+            {limitMessage}
+          </p>
+        </PaperNotice>
       )}
 
       {error && (
-        <div className="mb-5 rounded-lg border-2 border-rose-200 bg-rose-50 p-5 text-center">
-          <p role="alert" className="font-semibold text-rose-900">
+        <PaperNotice className="mb-5">
+          <p role="alert" className="text-base leading-body font-bold text-ink-1">
             {error}
           </p>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-4 rounded-full bg-indigo-700 px-6 py-3 font-bold text-white shadow-sm transition hover:bg-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-          >
-            Try this choice again
-          </button>
-        </div>
+          <div className="mt-4 flex justify-center">
+            <Button type="button" variant="secondary" onClick={onRetry}>
+              Try this choice again
+            </Button>
+          </div>
+        </PaperNotice>
       )}
 
-      <h2
-        id={`next-choices-${node.id}`}
-        className="text-center font-display text-2xl font-bold text-indigo-950"
-      >
-        What happens next?
-      </h2>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-        {choices.map((choice) => {
+      <p id={`next-choices-${node.id}`} className="sf-rule-heading mb-5">
+        <Eyebrow tone="muted" as="span">
+          What happens next?
+        </Eyebrow>
+      </p>
+
+      <ul className="grid list-none gap-3 p-0">
+        {choices.map((choice, index) => {
           const isDisabled = !choice.childId && !canGenerateContinuation;
-          // Gold marks the primary "decide now" moment: a fresh, ungenerated
-          // choice. A choice that already has a scene is a secondary revisit
-          // (the same action Story Paths offers), so it stays on the quiet
-          // indigo treatment. This also keeps gold from doubling up with the
-          // "Finish this adventure" exception when a path is near its limit.
-          const isPrimaryAction = !choice.childId && !isDisabled;
           return (
             <li key={choice.id} className="min-w-0">
-              <button
-                type="button"
+              <ChoiceButton
+                index={index + 1}
                 onClick={() => onChoose(choice)}
                 disabled={isDisabled}
-                className={`h-full w-full rounded-lg border-2 px-5 py-4 text-center text-lg font-bold shadow-sm transition enabled:hover:-translate-y-0.5 enabled:hover:shadow-md enabled:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
-                  isPrimaryAction
-                    ? "border-amber-400 bg-white text-indigo-950 enabled:hover:bg-amber-50"
-                    : "border-indigo-200 bg-white text-indigo-900 enabled:hover:border-indigo-400"
-                }`}
+                hint={choice.childId ? "Open this path again" : undefined}
+                className="[&_span]:[overflow-wrap:anywhere]"
               >
-                <span className="[overflow-wrap:anywhere]">
-                  {choice.label}
-                </span>
-                {choice.childId && (
-                  <span className="mt-1 block text-sm font-semibold text-indigo-600">
-                    Open this path again
-                  </span>
-                )}
-              </button>
+                {choice.label}
+              </ChoiceButton>
             </li>
           );
         })}
@@ -141,33 +147,30 @@ export default function StoryChoices({
       <div className="mt-5">
         {!isCustomOpen ? (
           <div className="flex justify-center">
-            <button
+            <Button
               type="button"
+              variant="outline"
               ref={customToggleRef}
               onClick={openCustomChoice}
               disabled={!canGenerateContinuation}
               aria-disabled={!canGenerateContinuation}
-              className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:border-indigo-400 enabled:hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
               Make my own choice
-            </button>
+            </Button>
           </div>
         ) : (
           <form
             onSubmit={submitCustomChoice}
-            className="rounded-lg border-2 border-indigo-200 bg-white p-5"
+            className="rounded-md bg-paper-0 p-5 shadow-card"
           >
             {customChoiceError && (
-              <p
-                role="alert"
-                className="mb-3 font-semibold text-rose-700"
-              >
+              <p role="alert" className="mb-3 text-base font-bold text-terracotta-4">
                 {customChoiceError}
               </p>
             )}
             <label
               htmlFor={customInputId}
-              className="block font-bold text-indigo-950"
+              className="block font-display text-md leading-snug font-semibold tracking-display text-terracotta-3"
             >
               What should happen next?
             </label>
@@ -180,70 +183,57 @@ export default function StoryChoices({
               maxLength={CUSTOM_CHOICE_MAX_LENGTH}
               aria-describedby={customHintId}
               onChange={(event) => setCustomValue(event.target.value)}
-              placeholder="e.g., Sneak past the sleepy dragon"
-              className="mt-2 w-full resize-none rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-base text-indigo-950 outline-none transition focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 disabled:opacity-60"
+              placeholder="Sneak past the sleepy dragon…"
+              className="mt-3 w-full resize-none rounded-md border border-paper-4 bg-paper-0 px-4 py-3 font-body text-base leading-body text-ink-2 inset-shadow-field transition-colors duration-200 ease-out-soft placeholder:text-ink-4 focus:border-olive-2 disabled:opacity-60"
             />
             <p
               id={customHintId}
-              className={`mt-2 text-sm font-semibold ${
-                remainingCharacters < 0 ? "text-rose-600" : "text-slate-500"
+              className={`mt-2 text-xs leading-snug font-bold ${
+                remainingCharacters < 0 ? "text-terracotta-4" : "text-ink-3"
               }`}
             >
               {remainingCharacters} characters left
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-3">
-              <button
+              <Button
                 type="submit"
+                variant="secondary"
                 disabled={!canSubmitCustom}
-                // Not gold: the two suggested choice cards above already carry
-                // the primary action for this decision, and both stay visible
-                // and clickable while this form is open. The One Gold Rule
-                // allows only one "do this" color on screen at a time.
-                className="rounded-full bg-indigo-700 px-6 py-3 font-bold text-white shadow-sm transition enabled:hover:bg-indigo-600 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
               >
                 Use this idea
-              </button>
-              <button
-                type="button"
-                onClick={closeCustomChoice}
-                className="rounded-full border-2 border-indigo-200 px-6 py-3 font-bold text-indigo-700 transition enabled:hover:bg-indigo-50 disabled:cursor-wait disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-              >
+              </Button>
+              <Button type="button" variant="ghost" onClick={closeCustomChoice}>
                 Cancel
-              </button>
+              </Button>
             </div>
           </form>
         )}
       </div>
 
       {finishError && (
-        <div className="mt-5 rounded-lg border-2 border-rose-200 bg-rose-50 p-5 text-center">
-          <p role="alert" className="font-semibold text-rose-900">
+        <PaperNotice className="mt-5">
+          <p role="alert" className="text-base leading-body font-bold text-ink-1">
             {finishError}
           </p>
-          <button
-            type="button"
-            onClick={onRetryFinish}
-            className="mt-4 rounded-full bg-indigo-700 px-6 py-3 font-bold text-white shadow-sm transition hover:bg-indigo-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-          >
-            Try finishing again
-          </button>
-        </div>
+          <div className="mt-4 flex justify-center">
+            <Button type="button" variant="secondary" onClick={onRetryFinish}>
+              Try finishing again
+            </Button>
+          </div>
+        </PaperNotice>
       )}
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-        <button
+        <Button
           type="button"
+          variant={finishIsOnlyWayForward ? "primary" : "ghost"}
+          size="sm"
           onClick={onFinish}
           disabled={!canGenerateEnding}
           aria-disabled={!canGenerateEnding}
-          className={`rounded-full px-6 py-3 font-bold transition disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
-            !canGenerateContinuation && canGenerateEnding
-              ? "border-2 border-amber-400 bg-amber-400 text-indigo-950 shadow-sm enabled:hover:bg-amber-300"
-              : "text-slate-600 enabled:hover:bg-slate-100"
-          }`}
         >
           Finish this adventure
-        </button>
+        </Button>
       </div>
     </section>
   );

@@ -1,23 +1,23 @@
 import StoriesLibrary from "../_components/StoriesLibrary";
+import SectionHeading from "../_components/ui/SectionHeading";
 
 export const metadata = {
-  title: "My Stories - StoryForge",
+  title: "My Shelf — StoryForge",
 };
 
 export default function StoriesPage() {
   return (
-    <div className="flex-1 px-4 py-10 sm:px-6 sm:py-14">
-      <main className="mx-auto w-full max-w-4xl">
-        <div>
-          <p className="font-bold text-indigo-500">StoryForge</p>
-          <h1 className="font-display text-4xl font-bold text-indigo-950">
-            My Stories
-          </h1>
+    <div className="flex-1">
+      <main className="mx-auto w-full max-w-(--content-width) px-6 pt-12 pb-24 sm:px-8">
+        <div className="text-center">
+          <SectionHeading size="xl" as="h1">
+            My Shelf
+          </SectionHeading>
+          <p className="mx-auto mt-4 max-w-(--measure-prose) text-md leading-body text-ink-3">
+            Open any of them to read from the start, or pick up where you
+            stopped.
+          </p>
         </div>
-        <p className="mt-3 max-w-2xl text-slate-600">
-          Your child&rsquo;s answers and story text are saved only in this
-          browser, on this device.
-        </p>
         <StoriesLibrary />
       </main>
     </div>

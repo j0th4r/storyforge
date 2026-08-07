@@ -23,10 +23,8 @@ export type Category = {
   slug: string;
   title: string;
   tagline: string;
-  emoji: string;
   image: string;
   alt: string;
-  tint: string;
   comingSoon?: boolean;
   questions: Question[];
   storyTitle: (answers: Record<string, string>) => string;
@@ -40,11 +38,9 @@ export const categories: Category[] = [
   {
     slug: "magical-kingdom",
     title: "Magical Kingdom",
-    tagline: "Castles, dragons, and enchanted forests await!",
-    emoji: "🏰",
+    tagline: "Castles, dragons and a forest that whispers back.",
     image: "/illustrations/magical-kingdom.svg",
     alt: "A fairytale castle with orange towers and pink flags",
-    tint: "bg-purple-100",
     questions: [
       {
         id: "name",
@@ -225,11 +221,9 @@ export const categories: Category[] = [
   {
     slug: "forest-mystery",
     title: "Forest Mystery",
-    tagline: "Solve mysteries in the whispering woods!",
-    emoji: "🌲",
+    tagline: "Something small is missing from the woods.",
     image: "/illustrations/forest-mystery.svg",
     alt: "A pine forest at dusk with fireflies and a magnifying glass",
-    tint: "bg-emerald-100",
     comingSoon: true,
     questions: [],
     storyTitle: () => "",
@@ -238,11 +232,9 @@ export const categories: Category[] = [
   {
     slug: "space-adventure",
     title: "Space Adventure",
-    tagline: "Explore distant planets and meet alien friends!",
-    emoji: "🚀",
+    tagline: "A quiet planet, and a friend who speaks in light.",
     image: "/illustrations/space-adventure.svg",
     alt: "Doodles of astronauts, rockets, planets, and stars",
-    tint: "bg-sky-100",
     comingSoon: true,
     questions: [],
     storyTitle: () => "",
@@ -251,11 +243,9 @@ export const categories: Category[] = [
   {
     slug: "ocean-quest",
     title: "Ocean Quest",
-    tagline: "Dive deep and discover underwater treasures!",
-    emoji: "🌊",
+    tagline: "Down where the light runs out, a door is open.",
     image: "/illustrations/ocean-quest.svg",
     alt: "A cheerful underwater scene full of fish, turtles, and an octopus",
-    tint: "bg-cyan-100",
     comingSoon: true,
     questions: [],
     storyTitle: () => "",
@@ -264,11 +254,9 @@ export const categories: Category[] = [
   {
     slug: "superhero-city",
     title: "Superhero City",
-    tagline: "Save the day with amazing powers!",
-    emoji: "🦸",
+    tagline: "The city needs someone brave. You are nearby.",
     image: "/illustrations/superhero-city.svg",
     alt: "A caped hero flying over a sunny city skyline",
-    tint: "bg-blue-100",
     comingSoon: true,
     questions: [],
     storyTitle: () => "",

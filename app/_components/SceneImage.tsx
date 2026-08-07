@@ -19,8 +19,8 @@ export default function SceneImage({
   bespoke: string | null;
 }) {
   return (
-    <div className="flex justify-center overflow-hidden bg-sky-50 p-6">
-      <div className="relative overflow-hidden rounded-2xl transition-transform duration-500 ease-out group-hover:scale-[1.03]">
+    <div className="sf-paper flex justify-center overflow-hidden bg-paper-2 p-6">
+      <div className="relative overflow-hidden rounded-md transition-transform duration-400 ease-out-soft group-hover:scale-[1.03]">
         <Image
           src={svgSrc}
           alt={alt}
@@ -35,7 +35,7 @@ export default function SceneImage({
           <img
             src={bespoke}
             alt={alt}
-            className="sf-crossfade absolute inset-0 h-full w-full object-cover"
+            className="sf-drift-in absolute inset-0 h-full w-full object-cover"
           />
         )}
       </div>

@@ -2,13 +2,16 @@
 
 import { useMemo } from "react";
 
+// Autumn-leaf confetti, in the palette's own accents. Teal and gold are
+// allowed here because this is decoration beside illustration rather than UI
+// chrome — nothing on this list is a control color.
 const COLORS = [
-  "#fbbf24", // sparkle-gold
-  "#fcd34d", // sparkle-gold-light
-  "#818cf8", // indigo-400
-  "#38bdf8", // sky-400
-  "#34d399", // emerald-400
-  "#fb7185", // rose-400
+  "#E0A038", // gold-2
+  "#F3DDA9", // gold-1
+  "#96A448", // olive-2
+  "#CBD39A", // olive-1
+  "#DE7C3C", // terracotta-2
+  "#8CCAC4", // teal-2
 ];
 
 function seededValue(seed: number): number {
@@ -56,7 +59,7 @@ export default function Confetti({ count = 80 }: { count?: number }) {
               height: `${p.size * 1.3}px`,
               backgroundColor: p.color,
               borderRadius: p.round ? "9999px" : "2px",
-              animation: `sf-confetti-fall ${p.duration}s var(--ease-out-quint) ${p.delay}s forwards`,
+              animation: `sf-fall ${p.duration}s var(--ease-out-soft) ${p.delay}s forwards`,
               "--sf-x": `${p.drift}px`,
             } as React.CSSProperties
           }

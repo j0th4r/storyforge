@@ -1,50 +1,288 @@
 @import "tailwindcss";
 
-@theme inline {
-  --font-sans: var(--font-nunito);
-  --font-display: var(--font-baloo);
-  --font-story: var(--font-lora);
+/* ---------------------------------------------------------------------------
+   StoryForge design tokens.
 
-  /* Storybook paper. Warm neutrals only — these extend the palette for the
-     reading surface and introduce no new accent hue. Defined once below as
-     plain custom properties so the hand-written book CSS and the Tailwind
-     utilities read the same values. */
-  --color-paper: var(--paper);
-  --color-paper-deep: var(--paper-deep);
-  --color-paper-edge: var(--paper-edge);
-  --color-story-ink: var(--story-ink);
-  --color-story-sepia: var(--story-sepia);
-  --color-story-rule: var(--story-rule);
+   Imported from the "StoryForge" Claude Design system. Everything sits on aged
+   paper: the canvas is cream and never white, text is brown ink and never
+   black, terracotta is the only brand voice, and olive is its second.
+
+   The tokens are declared inside `@theme` so a single definition serves both
+   worlds: Tailwind generates utilities from them (`bg-paper-1`, `text-ink-2`,
+   `font-display`, `shadow-card`), and they are emitted as real custom
+   properties, so the hand-written CSS below and the `font:` shorthands in the
+   components can read the same values via `var()`.
+   --------------------------------------------------------------------------- */
+
+/* `static` so every token is emitted as a custom property whether or not a
+   utility happens to reference it — the `font:` shorthands below and in the
+   components read them through `var()`, which the utility scan cannot see. */
+@theme static {
+  /* ---- Families. Three, no more: display for headings and buttons, body for
+     UI copy, story for prose that is printed on paper. ---- */
+  --font-display: var(--font-grandstander), "Comic Sans MS", system-ui,
+    sans-serif;
+  --font-body: var(--font-pt-sans), "Segoe UI", system-ui, sans-serif;
+  --font-story: var(--font-lora), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-body);
+
+  /* ---- Size scale, matched to the source layout at a 1140px content width.
+     Nothing below --text-xs in child-facing UI. ---- */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 15px;
+  --text-md: 17px;
+  --text-lg: 20px;
+  --text-xl: 26px;
+  --text-2xl: 32px;
+  --text-3xl: 38px;
+  --text-4xl: 48px;
+  --text-5xl: 64px;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-body: 1.65;
+  --leading-story: 1.9;
+
+  /* Display lettering breathes; small-caps labels are wide. */
+  --tracking-display: 0.02em;
+  --tracking-normal: 0;
+  --tracking-label: 0.12em;
+
+  /* ---- Paper: the neutral ramp the whole product sits on. ---- */
+  --color-paper-0: #fdfaf1; /* page edge highlight, book page, cards */
+  --color-paper-1: #f8f1de; /* canvas */
+  --color-paper-2: #f1e7cf; /* recessed band */
+  --color-paper-3: #e7dabb; /* hairline / divider on paper */
+  --color-paper-4: #d8c7a1; /* strong divider, disabled fill */
+
+  /* ---- Ink: browns, never pure black. ---- */
+  --color-ink-1: #3e2f21; /* titles on paper */
+  --color-ink-2: #54422f; /* body copy */
+  --color-ink-3: #7a6851; /* secondary copy, captions */
+  --color-ink-4: #a2907a; /* placeholder, hint */
+  --color-ink-on-dark: #fbf6e8;
+
+  /* ---- Terracotta: the brand. Headings, links, primary actions. ---- */
+  --color-terracotta-1: #f0c9af;
+  --color-terracotta-2: #de7c3c;
+  --color-terracotta-3: #c6541f;
+  --color-terracotta-4: #9e3f14;
+
+  /* ---- Olive: secondary. Book mats, eyebrows, completed progress. ---- */
+  --color-olive-1: #cbd39a;
+  --color-olive-2: #96a448;
+  --color-olive-3: #6e7b35;
+  --color-olive-4: #525c25;
+
+  /* ---- Teal and gold: illustration accents only, never UI chrome. ---- */
+  --color-teal-1: #d3e7e4;
+  --color-teal-2: #8ccac4;
+  --color-teal-3: #5aa8a2;
+  --color-gold-1: #f3dda9;
+  --color-gold-2: #e0a038;
+  --color-gold-3: #b87a1e;
+
+  /* ---- Radii: small and inconsistent by design. Pill only on true
+     capsules; book mats stay square. ---- */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  /* ---- Shadows: warm brown-tinted and soft. Never neutral grey, never a
+     hard offset. ---- */
+  --shadow-hairline: 0 1px 0 rgba(62, 47, 33, 0.06);
+  --shadow-raised: 0 2px 6px rgba(62, 47, 33, 0.1);
+  --shadow-card: 0 6px 18px rgba(62, 47, 33, 0.13);
+  --shadow-photo: 0 10px 26px rgba(62, 47, 33, 0.2);
+  --shadow-float: 0 18px 40px rgba(62, 47, 33, 0.22);
+  --inset-shadow-page: inset 0 0 40px rgba(120, 96, 64, 0.1);
+  --inset-shadow-field: inset 0 1px 2px rgba(62, 47, 33, 0.1);
+
+  /* ---- Motion: everything is a fade-and-drift. Bounce is reserved for the
+     child's own actions. ---- */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* The child's own actions, and nothing else: a choice landing under their
+     finger. One small overshoot, never looping, and never on app chrome. */
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 :root {
-  /* Motion tokens */
-  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  /* Intentional playful overshoot — this is a toy-like kids' app */
-  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* Composed type roles, used as `font:` shorthands. */
+  --type-display: var(--weight-bold) var(--text-4xl) / var(--leading-tight)
+    var(--font-display);
+  --type-h1: var(--weight-bold) var(--text-3xl) / var(--leading-tight)
+    var(--font-display);
+  --type-h2: var(--weight-semibold) var(--text-2xl) / var(--leading-snug)
+    var(--font-display);
+  --type-h3: var(--weight-semibold) var(--text-xl) / var(--leading-snug)
+    var(--font-display);
+  --type-body: var(--weight-regular) var(--text-base) / var(--leading-body)
+    var(--font-body);
+  --type-body-lg: var(--weight-regular) var(--text-md) / var(--leading-body)
+    var(--font-body);
+  --type-caption: var(--weight-regular) var(--text-xs) / var(--leading-snug)
+    var(--font-body);
+  --type-label: var(--weight-bold) var(--text-xs) / 1 var(--font-body);
+  --type-story: var(--weight-regular) var(--text-lg) / var(--leading-story)
+    var(--font-story);
 
-  /* Storybook paper tokens */
-  --paper: #fdf6e7;
-  --paper-deep: #f4e8cf;
-  --paper-edge: #ecdec2;
-  --story-ink: #3f3527;
-  --story-sepia: #8a6d45;
-  --story-rule: #e2d3b4;
+  /* The 4px base scale. Tailwind's own spacing scale already lands on these
+     same steps, so `p-5` and `var(--space-5)` are the same 20px. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --space-32: 128px; /* between sections */
+
+  /* Layout measures. */
+  --content-width: 1140px;
+  --measure-prose: 44ch;
+  --measure-story: 34ch;
+
+  /* Frame widths — the two treatments taken from the source comp. */
+  --frame-photo: 9px;
+  --frame-book: 7px;
+
+  /* Semantic aliases. Reach for these rather than the raw ramps in CSS. */
+  --surface-canvas: var(--color-paper-1);
+  --surface-card: var(--color-paper-0);
+  --surface-sunken: var(--color-paper-2);
+  --surface-book: var(--color-paper-0);
+
+  --text-heading: var(--color-terracotta-3);
+  --text-title: var(--color-ink-1);
+  --text-body-color: var(--color-ink-2);
+  --text-muted: var(--color-ink-3);
+  --text-inverse: var(--color-ink-on-dark);
+  --text-link: var(--color-terracotta-3);
+  --text-link-hover: var(--color-terracotta-4);
+
+  --border-hairline: var(--color-paper-3);
+  --border-strong: var(--color-paper-4);
+  --border-frame: var(--color-olive-3);
+
+  --action-primary: var(--color-terracotta-3);
+  --action-primary-hover: var(--color-terracotta-2);
+  --action-primary-active: var(--color-terracotta-4);
+  --action-secondary: var(--color-olive-3);
+  --action-secondary-hover: var(--color-olive-2);
+  --action-secondary-active: var(--color-olive-4);
+  --action-disabled: var(--color-paper-4);
+
+  --focus-ring: var(--color-gold-2);
+
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 400ms;
+  --duration-page-turn: 700ms;
+
+  --lift-hover: -2px;
+  --press-scale: 0.97;
+
+  /* The paper grain is a token so every surface shares one recipe: a layered
+     soft wash that reads as fibre at any size, not a bitmap. */
+  --texture-paper: radial-gradient(
+      circle at 18% 12%,
+      rgba(214, 190, 146, 0.3) 0 38%,
+      transparent 62%
+    ),
+    radial-gradient(
+      circle at 82% 78%,
+      rgba(214, 190, 146, 0.26) 0 34%,
+      transparent 60%
+    ),
+    radial-gradient(
+      circle at 50% 50%,
+      rgba(255, 252, 242, 0.6) 0 45%,
+      transparent 100%
+    );
+  --overlay-protect: linear-gradient(
+    180deg,
+    rgba(62, 47, 33, 0) 0%,
+    rgba(62, 47, 33, 0.55) 100%
+  );
 }
 
 body {
-  background: #eef4ff;
-  color: #1e2a4a;
-  font-family: var(--font-nunito), Arial, Helvetica, sans-serif;
+  background: var(--surface-sunken);
+  background-image: var(--texture-paper);
+  background-attachment: fixed;
+  color: var(--text-body-color);
+  font: var(--type-body);
+}
+
+/* Focus is a gold ring at a 2px offset, always visible, never removed. */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* The child's own words, wherever they surface verbatim in the story. Gold-1
+   is the lightest step in the family, so it still reads as a highlight
+   against cream without shouting. */
+mark {
+  background: var(--color-gold-1);
+  color: var(--color-ink-1);
+  padding: 0 3px;
+  border-radius: var(--radius-xs);
+}
+
+/* ---------- Utilities ---------- */
+
+/* Full-bleed paper. Used on the canvas and on every recessed band. */
+.sf-paper {
+  background-image: var(--texture-paper);
+}
+
+/* Uppercase eyebrow — the wide-tracked utility label from the comp. */
+.sf-eyebrow {
+  font: var(--weight-bold) var(--text-2xs) / 1 var(--font-body);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+/* A heading between two hairlines, as used on every book page. */
+.sf-rule-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+}
+
+.sf-rule-heading::before,
+.sf-rule-heading::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-hairline);
 }
 
 /* ---------- Keyframes ---------- */
 
-@keyframes sf-fade-up {
+/* Content entering the page rises 8-12px as it fades in. That drift is the
+   system's only entrance; nothing pops, scales or spins on arrival. */
+@keyframes sf-drift-in {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -52,169 +290,63 @@ body {
   }
 }
 
-@keyframes sf-pop-in {
-  0% {
-    opacity: 0;
-    transform: scale(0.8) translateY(10px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-@keyframes sf-drop-in {
-  from {
-    transform: translateY(-100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-/* Mascot gentle bobbing with a playful tilt */
-@keyframes sf-float {
+/* No spinners in the app. While a scene is being written the page shows an
+   ellipsis set in the story serif, fading in and out. */
+@keyframes sf-breathe {
   0%,
   100% {
-    transform: translateY(0) rotate(-2deg);
+    opacity: 0.35;
   }
   50% {
-    transform: translateY(-10px) rotate(2deg);
+    opacity: 1;
   }
 }
 
-@keyframes sf-wiggle {
+/* Decorative marks drift on a very slow loop at low amplitude. */
+@keyframes sf-drift-loop {
   0%,
   100% {
-    transform: rotate(0deg);
+    transform: translateY(0) rotate(-1deg);
   }
-  25% {
-    transform: rotate(-12deg);
-  }
-  75% {
-    transform: rotate(12deg);
+  50% {
+    transform: translateY(-8px) rotate(1deg);
   }
 }
 
-/* Moving sheen across the progress bar */
-@keyframes sf-shimmer {
-  from {
-    transform: translateX(-120%);
-  }
-  to {
-    transform: translateX(320%);
-  }
-}
-
-@keyframes sf-confetti-fall {
+@keyframes sf-fall {
   0% {
     opacity: 0;
     transform: translate3d(0, -40px, 0) rotate(0deg);
   }
-  10% {
+  12% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--sf-x, 0), 105vh, 0) rotate(720deg);
+    transform: translate3d(var(--sf-x, 0), 105vh, 0) rotate(540deg);
   }
 }
 
-/* Little stars that twinkle in and out around a button on hover */
-@keyframes sf-spark {
-  0%,
-  100% {
-    opacity: 0;
-    transform: scale(0) rotate(0deg);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1) rotate(90deg);
-  }
-}
-
-/* One-shot light sweep across a button */
-@keyframes sf-sheen {
-  from {
-    transform: translateX(-150%) skewX(-12deg);
-  }
-  to {
-    transform: translateX(350%) skewX(-12deg);
-  }
-}
-
-/* Gentle crossfade as a bespoke scene image arrives over its static SVG */
-@keyframes sf-crossfade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes sf-title-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0.6) rotate(-4deg);
-  }
-  60% {
-    transform: scale(1.06) rotate(1.5deg);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
-}
-
-@keyframes sf-pending-dot {
-  0%,
-  80%,
-  100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-  40% {
-    opacity: 1;
-    transform: translateY(-5px);
-  }
-}
-
-/* ---------- Utilities ---------- */
-
-.sf-fade-up {
+.sf-drift-in {
   opacity: 0;
-  animation: sf-fade-up 0.6s var(--ease-out-quint) both;
+  animation: sf-drift-in var(--duration-slow) var(--ease-out-soft) both;
 }
 
-.sf-pop-in {
-  opacity: 0;
-  animation: sf-pop-in 0.55s var(--ease-pop) both;
+.sf-breathe {
+  animation: sf-breathe 1.6s var(--ease-standard) infinite;
 }
 
-.sf-drop-in {
-  animation: sf-drop-in 0.5s var(--ease-out-expo) both;
+.sf-drift-loop {
+  animation: sf-drift-loop 16s var(--ease-standard) infinite;
 }
 
-.sf-title-pop {
-  animation: sf-title-pop 0.7s var(--ease-pop) both;
-}
-
-.sf-crossfade {
-  animation: sf-crossfade 0.8s var(--ease-out-quint) both;
-}
-
-.sf-float {
-  animation: sf-float 4s ease-in-out infinite;
-}
-
-/* Scroll reveal: starts hidden, animates in when .is-visible is added */
+/* Scroll reveal: starts hidden, drifts in when .is-visible is added. */
 .sf-reveal {
   opacity: 0;
-  transform: translateY(26px) scale(0.98);
+  transform: translateY(14px);
   transition:
-    opacity 0.6s var(--ease-out-quint),
-    transform 0.6s var(--ease-out-quint);
+    opacity var(--duration-slow) var(--ease-out-soft),
+    transform var(--duration-slow) var(--ease-out-soft);
   transition-delay: var(--sf-delay, 0ms);
 }
 
@@ -223,45 +355,58 @@ body {
   transform: none;
 }
 
-/* Group hover helpers driven from Tailwind's `group` */
-.group:hover .sf-hover-wiggle {
-  animation: sf-wiggle 0.5s var(--ease-out-quint);
+/* ---------- Depth on the paper ---------- */
+
+/* The canvas grain is fixed to the viewport, so the paper itself never moves.
+   What moves are the things arranged on it: a print taped down sits deeper
+   than a character standing in front of it, and a drawn mark pressed into the
+   sheet sits deeper still. Scrolling is what separates those heights.
+
+   Both timelines are scroll-driven, so the drift is computed by the compositor
+   from scroll position rather than by a listener on the main thread. Where the
+   feature is missing the layer simply stays at rest, which is the composition
+   as laid out — nothing is hidden behind the effect.
+
+   `--sf-depth` is signed: positive lags the page (deeper), negative leads it
+   (lifted). Amplitudes stay under ~70px; past that the illusion stops being
+   paper and starts being a camera. */
+
+/* Below the fold: driven by the element's own pass through the viewport, so
+   the midpoint of the drift lands when the element is centred. */
+@keyframes sf-parallax {
+  from {
+    transform: translate3d(0, calc(var(--sf-depth, 24px) * -1), 0);
+  }
+  to {
+    transform: translate3d(0, var(--sf-depth, 24px), 0);
+  }
 }
 
-/* Four-point sparkle star, hidden until its button is hovered */
-.sf-star {
-  opacity: 0;
-  clip-path: polygon(
-    50% 0%,
-    61% 39%,
-    100% 50%,
-    61% 61%,
-    50% 100%,
-    39% 61%,
-    0% 50%,
-    39% 39%
-  );
+/* Above the fold: driven by page scroll from the very top, so a layer that is
+   already on screen at load begins at exactly zero rather than mid-drift. */
+@keyframes sf-parallax-hero {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, var(--sf-depth, 24px), 0);
+  }
 }
 
-.group:hover .sf-star {
-  animation: sf-spark 0.9s var(--ease-out-quint) infinite;
-}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .sf-parallax {
+      animation: sf-parallax linear both;
+      animation-timeline: view();
+      animation-range: cover 0% cover 100%;
+    }
 
-/* Light sweep — parked off-screen until the button is hovered */
-.sf-sheen {
-  transform: translateX(-150%) skewX(-12deg);
-}
-
-.group:hover .sf-sheen {
-  animation: sf-sheen 0.75s var(--ease-out-quint) forwards;
-}
-
-.sf-shimmer {
-  animation: sf-shimmer 1.8s var(--ease-out-quint) infinite;
-}
-
-.sf-pending-dot {
-  animation: sf-pending-dot 1.2s ease-in-out infinite;
+    .sf-parallax-hero {
+      animation: sf-parallax-hero linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 100vh;
+    }
+  }
 }
 
 /* ---------- The storybook ---------- */
@@ -278,23 +423,18 @@ body {
    long must overflow visibly rather than disappear silently. */
 .sf-leaf {
   position: relative;
-  background-color: var(--paper);
+  background-color: var(--surface-book);
   /* The gutter shading is a second background layer, empty by default and
      filled in by `.--left` / `.--right` below — declared once here so the
-     light-wash gradient underneath it isn't repeated per side. */
+     paper grain underneath it isn't repeated per side. */
   --sf-leaf-gutter: none;
-  background-image: radial-gradient(
-      120% 80% at 50% -15%,
-      rgba(255, 255, 255, 0.7) 0%,
-      rgba(255, 255, 255, 0) 60%
-    ),
-    var(--sf-leaf-gutter);
+  background-image: var(--texture-paper), var(--sf-leaf-gutter);
   box-shadow:
-    inset 0 0 0 1px rgba(146, 114, 68, 0.16),
-    0 5px 3px -2px var(--paper-deep),
-    0 10px 5px -4px var(--paper-edge),
-    0 18px 38px -20px rgba(62, 44, 20, 0.4),
-    0 2px 6px rgba(62, 44, 20, 0.1);
+    var(--inset-shadow-page),
+    inset 0 0 0 1px rgba(120, 96, 64, 0.14),
+    0 5px 3px -2px var(--color-paper-2),
+    0 10px 5px -4px var(--color-paper-3),
+    var(--shadow-float);
 }
 
 .sf-leaf.--right {
@@ -315,29 +455,41 @@ body {
   );
 }
 
-/* Sized to the book's scaled footprint (StoryBook.tsx); the re-form overlay
-   below sits inside the natural-size child this wraps, which establishes its
-   own positioned ancestor via its `transform`. */
+/* Sized to the book's scaled footprint (StoryBook.tsx). */
 .sf-book-wrap {
   position: relative;
 }
 
-/* The opening scene announces itself the way a picture book does — in the
-   paper palette, since gold means "act" and an initial is not a control.
+/* The opening scene announces itself the way a picture book does. Set in the
+   display face, in terracotta, because a drawn initial is lettering rather
+   than prose — the one place display type belongs inside the book.
 
-   Raised on the baseline rather than floated into the margin. A float is out
-   of flow, so it would fall outside the amber wash of a <mark> — and the
-   opening word is very often the child's own name. Raised, the letter stays
-   inside the highlight. */
+   Floated into the margin the way the source comp sets it, but kept inline
+   when it lands inside a <mark>: the opening word is very often the child's
+   own name, and the highlight has to be able to hold the letter. */
+/* Two sizes, and they are lettering rather than type — deliberately off the
+   text ramp, sized to the paper they are drawn on: the full book page, and
+   the reduced spread shown in the reader preview on the home page. */
 .sf-dropcap {
+  --sf-dropcap-size: 62px;
+  float: left;
+  margin-right: var(--space-3, 12px);
+  margin-top: 4px;
+  font: var(--weight-bold) var(--sf-dropcap-size) / 0.86 var(--font-display);
+  color: var(--text-heading);
+}
+
+.sf-dropcap--preview {
+  --sf-dropcap-size: 44px;
+  margin-right: var(--space-2, 8px);
+  margin-top: 3px;
+}
+
+mark .sf-dropcap {
+  float: none;
   display: inline-block;
-  margin-right: 0.1rem;
-  /* The Display step, borrowed: the opening letter is the one piece of
-     display-scale type that belongs inside the book. */
-  font-size: 3.75rem;
-  font-weight: 600;
-  line-height: 0.78;
-  text-shadow: 2px 2px 1px var(--story-rule);
+  margin-right: 0.08em;
+  vertical-align: -0.06em;
 }
 
 /* ---------- Accessibility ---------- */
@@ -352,9 +504,7 @@ body {
     scroll-behavior: auto !important;
   }
 
-  .sf-fade-up,
-  .sf-pop-in,
-  .sf-title-pop,
+  .sf-drift-in,
   .sf-reveal {
     opacity: 1 !important;
     transform: none !important;

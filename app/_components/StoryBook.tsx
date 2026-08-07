@@ -102,7 +102,7 @@ function StoryText({
     raisedInitial && /\p{L}/u.test(firstCharacter) ? firstCharacter : "";
 
   return (
-    <p className="font-story whitespace-pre-line text-lg leading-9 text-story-ink sm:text-xl sm:leading-10">
+    <p className="font-story whitespace-pre-line text-md leading-story text-ink-2 sm:text-lg">
       {segments.map((segment, index) => {
         const carriesInitial = index === 0 && openingLetter !== "";
         const remainder = carriesInitial
@@ -115,7 +115,7 @@ function StoryText({
         return segment.highlight ? (
           <mark
             key={index}
-            className="rounded-md bg-amber-200/80 px-1 font-semibold text-amber-900"
+            className="rounded-xs bg-gold-1 px-1 text-ink-1"
           >
             {initial}
             {remainder}
@@ -150,19 +150,19 @@ const CoverLeaf = forwardRef<
       aria-label="Cover"
       className="sf-leaf flex h-full flex-col items-center justify-center gap-4 p-6 text-center sm:p-9"
     >
-      <p className="font-display text-xs font-bold uppercase tracking-[0.3em] text-story-sepia">
+      <p className="font-body text-2xs leading-none font-bold tracking-label uppercase text-ink-3">
         A Storybook
       </p>
-      <span aria-hidden="true" className="h-px w-16 bg-story-rule" />
-      <h2 className="[overflow-wrap:anywhere] font-story text-2xl font-semibold text-story-ink sm:text-3xl">
+      <span aria-hidden="true" className="h-px w-16 bg-paper-3" />
+      <h2 className="[overflow-wrap:anywhere] font-story text-xl leading-snug font-medium text-ink-1 sm:text-2xl">
         {title}
       </h2>
       {starring && (
-        <p className="[overflow-wrap:anywhere] font-story text-base italic text-story-sepia">
+        <p className="[overflow-wrap:anywhere] font-story text-base leading-snug italic text-ink-3">
           starring {starring}
         </p>
       )}
-      <span aria-hidden="true" className="text-lg text-story-rule">
+      <span aria-hidden="true" className="text-lg text-paper-4">
         ❦
       </span>
     </div>
@@ -189,23 +189,21 @@ const SceneLeaf = forwardRef<
       tabIndex={-1}
       data-leaf-key={scene.id}
       aria-labelledby={headingId}
-      className="sf-leaf h-full scroll-mt-24 p-6 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 sm:p-9"
+      className="sf-leaf h-full scroll-mt-24 p-6 outline-none sm:p-10"
     >
       {scene.incomingDecision && (
-        <p className="mb-3 [overflow-wrap:anywhere] text-center font-story text-sm italic text-story-sepia">
+        <p className="mb-3 [overflow-wrap:anywhere] text-center font-story text-sm leading-snug italic text-ink-3">
           <span aria-hidden="true">❧ </span>
           You chose: {scene.incomingDecision}
         </p>
       )}
-      <div className="mb-5 flex items-center gap-3">
-        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
+      <div className="sf-rule-heading mb-5">
         <h2
           id={headingId}
-          className="font-display text-sm font-bold uppercase tracking-[0.18em] text-story-sepia"
+          className="font-body text-2xs leading-none font-bold tracking-label uppercase text-ink-3"
         >
           {scene.mapLabel}
         </h2>
-        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
       </div>
       <StoryText
         text={scene.text}
@@ -213,7 +211,7 @@ const SceneLeaf = forwardRef<
         raisedInitial={leaf.scenePosition === 0}
       />
       {scene.isEnding && (
-        <p className="mt-7 text-center font-story text-xl italic text-story-sepia">
+        <p className="mt-8 text-center font-story text-lg leading-snug italic text-ink-3">
           <span aria-hidden="true" className="block text-base">
             ❦
           </span>
@@ -236,12 +234,10 @@ const SceneLeaf = forwardRef<
 function ChoicesRecord({ leaf }: { leaf: LeafChoices }) {
   return (
     <div>
-      <div className="mb-5 flex items-center gap-3">
-        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
-        <h2 className="font-display text-sm font-bold uppercase tracking-[0.18em] text-story-sepia">
+      <div className="sf-rule-heading mb-5">
+        <h2 className="font-body text-2xs leading-none font-bold tracking-label uppercase text-ink-3">
           What happened next
         </h2>
-        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
       </div>
       <ul className="grid gap-3">
         {leaf.scene.choices.map((choice) => {
@@ -249,15 +245,15 @@ function ChoicesRecord({ leaf }: { leaf: LeafChoices }) {
           return (
             <li
               key={choice.id}
-              className={`rounded-lg border-2 px-5 py-4 text-center font-story text-lg ${
+              className={`rounded-lg border-2 px-5 py-4 text-center font-story text-md leading-snug ${
                 wasTaken
-                  ? "border-amber-400 bg-amber-50 text-story-ink"
-                  : "border-story-rule text-story-sepia"
+                  ? "border-terracotta-3 bg-paper-2 text-ink-1"
+                  : "border-paper-3 text-ink-3"
               }`}
             >
               <span className="[overflow-wrap:anywhere]">{choice.label}</span>
               {wasTaken && (
-                <span className="mt-1 block text-sm font-semibold text-story-sepia">
+                <span className="mt-1 block font-body text-xs leading-snug font-bold text-ink-3">
                   <span aria-hidden="true">❧ </span>
                   You chose this
                 </span>
@@ -344,7 +340,7 @@ function PageTurnButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="rounded-full border-2 border-story-rule px-5 py-2 font-bold text-story-sepia transition enabled:hover:border-story-sepia enabled:hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+      className="rounded-sm border border-paper-4 px-4 py-2 font-display text-xs leading-none font-bold tracking-label uppercase text-terracotta-3 transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out-soft enabled:hover:-translate-y-0.5 enabled:hover:border-terracotta-2 enabled:hover:bg-paper-0 enabled:hover:text-terracotta-4 enabled:hover:shadow-raised enabled:active:translate-y-0 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:border-paper-3 disabled:text-ink-4"
     >
       {label}
     </button>
@@ -796,20 +792,20 @@ export default function StoryBook({
       <div
         aria-hidden={!isBrowsingBack}
         inert={!isBrowsingBack}
-        className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-sky-200 bg-sky-50 px-5 py-3 ${
+        className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md border border-paper-4 bg-paper-2 px-5 py-3 ${
           isBrowsingBack ? "" : "invisible"
         }`}
       >
-        <p className="font-story italic text-story-ink">
+        <p className="font-story text-base leading-body italic text-ink-2">
           <span aria-hidden="true">❧ </span>
-          Sparkle whispers: you&rsquo;re looking back through pages already read.
-          Your adventure is waiting at{" "}
+          You&rsquo;re looking back through pages already read. Your adventure
+          is waiting at{" "}
           <strong className="not-italic">{currentSceneLabel}</strong>.
         </p>
         <button
           type="button"
           onClick={returnToCurrentPage}
-          className="shrink-0 rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+          className="shrink-0 rounded-sm border border-paper-4 px-4 py-2 font-display text-xs leading-none font-bold tracking-label uppercase text-terracotta-3 transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out-soft hover:-translate-y-0.5 hover:border-terracotta-2 hover:bg-paper-0 hover:text-terracotta-4 hover:shadow-raised active:translate-y-0 active:scale-[0.97]"
         >
           Return to your page
         </button>
@@ -821,7 +817,7 @@ export default function StoryBook({
           disabled={!spread.canTurnBack}
           onClick={() => turn("previous")}
         />
-        <p className="text-sm font-bold tracking-wide text-story-sepia">
+        <p className="font-body text-xs leading-snug text-ink-3">
           {counterLabel}
         </p>
         <PageTurnButton

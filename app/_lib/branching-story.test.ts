@@ -3,6 +3,7 @@ import {
   createOpeningStory,
   getActivePath,
   getGenerationLimitStatus,
+  getLastPage,
   linkConclusion,
   linkCustomContinuation,
   linkSuggestedContinuation,
@@ -534,6 +535,50 @@ describe("storyHasEnding", () => {
 
     expect(storyHasEnding(finished.story)).toBe(true);
     expect(finished.story.nodes["scene-2"].isEnding).toBe(false);
+  });
+});
+
+describe("getLastPage", () => {
+  /** An opening story finished straight off the root, so root → ending. */
+  function buildFinishedStory(): BranchingStory {
+    const linked = linkConclusion(buildOpeningStory(), {
+      parentNodeId: "scene-1",
+      choiceId: "choice-finish-1",
+      childNodeId: "scene-end",
+      scene: {
+        text: "Mina and Pip returned home, their moonlit adventure complete.",
+        mapLabel: "A Happy Return",
+        normalizedDecision: "Finish the adventure here",
+      },
+      now: "2026-07-22T12:10:00.000Z",
+    });
+    if (!linked.ok) throw new Error("expected the conclusion to link");
+    return linked.story;
+  }
+
+  it("returns nothing for a story that has not reached an ending", () => {
+    expect(getLastPage(buildOpeningStory())).toBeNull();
+  });
+
+  it("returns the ending the child is standing on, and the pages to reach it", () => {
+    const story = buildFinishedStory();
+    const lastPage = getLastPage(story);
+
+    expect(lastPage?.scene.id).toBe("scene-end");
+    expect(lastPage?.scene.mapLabel).toBe("A Happy Return");
+    // Root plus ending: the book is two pages long.
+    expect(lastPage?.pageCount).toBe(2);
+  });
+
+  it("falls back to the first ending when the child has wandered off it", () => {
+    const story: BranchingStory = {
+      ...buildFinishedStory(),
+      currentNodeId: "scene-1",
+    };
+    const lastPage = getLastPage(story);
+
+    expect(lastPage?.scene.id).toBe("scene-end");
+    expect(lastPage?.pageCount).toBe(2);
   });
 });
 

@@ -10,7 +10,7 @@ type RevealProps = {
 };
 
 /**
- * Reveals its children with a gentle rise + scale the first time it scrolls
+ * Reveals its children with a gentle drift the first time it scrolls
  * into view. Falls back to visible immediately when IntersectionObserver is
  * unavailable, and honours prefers-reduced-motion via the CSS in globals.css.
  */

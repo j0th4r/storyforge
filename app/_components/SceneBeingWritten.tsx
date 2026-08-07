@@ -1,17 +1,20 @@
 "use client";
 
-import Image from "next/image";
+import Button from "./ui/Button";
+import Eyebrow from "./ui/Eyebrow";
 
 /**
- * The wait that stands in the Choices' place while Sparkle writes the next
- * Scene — after a suggested Choice, a Choice the child wrote, or "Finish this
+ * The wait that stands in the Choices' place while the next Scene is written —
+ * after a suggested Choice, a Choice the child wrote, or "Finish this
  * adventure" alike (`app/_lib/choices-slot.ts`).
  *
  * Two surfaces, one wait. On `paper` it is printed on the Choices Page facing
  * the Scene, so it speaks in the book's own type on the cream page and carries
- * no app chrome (DESIGN.md, "The White Page Rule"). On `app` it sits below the
- * book on the blue canvas in `single` layout, where the app is speaking rather
- * than the book, and keeps the app's card treatment.
+ * no app chrome. On `app` it sits below the book in `single` layout, where the
+ * app is speaking rather than the book, and keeps the app's card treatment.
+ *
+ * There is no spinner on either surface: the system's only waiting mark is an
+ * ellipsis set in the story serif, fading in and out.
  *
  * Cancel is on both, so a child is never trapped waiting. The wait itself is
  * announced by StoryGame's live region, which also announces the Scene's
@@ -33,14 +36,12 @@ export default function SceneBeingWritten({
   );
 }
 
-/** The three staggered dots that mark Sparkle at work, on either surface. */
-function WritingDots() {
+/** The system's one waiting mark, on either surface. */
+function WritingEllipsis() {
   return (
-    <div aria-hidden="true" className="mt-3 flex gap-2">
-      <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-amber-400" />
-      <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-sky-400 [animation-delay:160ms]" />
-      <span className="sf-pending-dot h-2.5 w-2.5 rounded-full bg-rose-400 [animation-delay:320ms]" />
-    </div>
+    <span aria-hidden="true" className="sf-breathe font-story text-2xl leading-none text-ink-3">
+      …
+    </span>
   );
 }
 
@@ -53,38 +54,25 @@ function PaperWait({
 }) {
   return (
     <section aria-busy="true" className="mt-8">
-      <div className="mb-5 flex items-center gap-3">
-        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
-        <h2 className="font-display text-sm font-bold uppercase tracking-[0.18em] text-story-sepia">
+      <p className="sf-rule-heading mb-5">
+        <Eyebrow tone="muted" as="span">
           What happens next
-        </h2>
-        <span aria-hidden="true" className="h-px flex-1 bg-story-rule" />
-      </div>
-      <p className="[overflow-wrap:anywhere] text-center font-story text-base italic text-story-sepia">
+        </Eyebrow>
+      </p>
+      <p className="[overflow-wrap:anywhere] text-center font-story text-sm leading-snug italic text-ink-3">
         <span aria-hidden="true">❧ </span>
         You chose: {choiceLabel}
       </p>
-      <div className="mt-7 flex flex-col items-center text-center">
-        <Image
-          src="/illustrations/mascot.svg"
-          alt=""
-          width={72}
-          height={72}
-          className="sf-float shrink-0"
-        />
-        <p className="mt-3 font-story text-xl italic text-story-ink">
-          Sparkle is writing the next scene...
+      <div className="mt-8 flex flex-col items-center gap-3 text-center">
+        <p className="m-0 font-story text-lg leading-story italic text-ink-2">
+          The next scene is being written
         </p>
-        <WritingDots />
+        <WritingEllipsis />
       </div>
-      <div className="mt-7 flex justify-center">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-full border-2 border-story-rule px-5 py-2 font-bold text-story-sepia transition hover:border-story-sepia hover:bg-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-        >
+      <div className="mt-8 flex justify-center">
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </section>
   );
@@ -100,39 +88,24 @@ function AppWait({
   return (
     <article
       aria-busy="true"
-      className="mt-8 overflow-hidden rounded-lg border-2 border-indigo-200 bg-white shadow-md"
+      className="mt-8 overflow-hidden rounded-md bg-paper-0 shadow-card"
     >
-      <div className="border-b border-indigo-100 bg-indigo-50 px-6 py-4 sm:px-9">
-        <p className="text-sm font-bold uppercase text-indigo-600">
-          Following your choice
-        </p>
-        <p className="mt-1 [overflow-wrap:anywhere] font-display text-xl font-bold text-indigo-950">
+      <div className="border-b border-paper-3 bg-paper-2 px-6 py-4 sm:px-8">
+        <Eyebrow>Following your choice</Eyebrow>
+        <p className="mt-2 [overflow-wrap:anywhere] font-display text-xl leading-snug font-semibold tracking-display text-terracotta-3">
           {choiceLabel}
         </p>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-9">
-        <div className="flex items-center gap-4">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={72}
-            height={72}
-            className="sf-float shrink-0"
-          />
-          <div>
-            <p className="font-display text-xl font-bold text-indigo-950">
-              Sparkle is writing the next scene...
-            </p>
-            <WritingDots />
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-8">
+        <div className="flex items-baseline gap-3">
+          <p className="m-0 font-story text-lg leading-story italic text-ink-2">
+            The next scene is being written
+          </p>
+          <WritingEllipsis />
         </div>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-full border-2 border-indigo-200 px-5 py-2 font-bold text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-        >
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </article>
   );

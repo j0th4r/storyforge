@@ -735,3 +735,30 @@ export function linkConclusion(
 export function storyHasEnding(story: BranchingStory): boolean {
   return Object.values(story.nodes).some((node) => node.isEnding);
 }
+
+/**
+ * The book's last page: the Ending the child arrived at, and the length of the
+ * path that reached it.
+ *
+ * Which Ending, when a story has more than one, is decided by where the child
+ * currently is. If they are standing on an Ending, that is the last page they
+ * turned to. If they have wandered back up the tree — or reached one Ending and
+ * then explored a different branch — there is no "current" last page, so the
+ * first Ending in the tree stands in, which is the earliest one they wrote.
+ *
+ * Returns null when the story has no Ending at all, or when its links are
+ * broken badly enough that no path to the Ending can be walked.
+ */
+export function getLastPage(
+  story: BranchingStory
+): { scene: SceneNode; pageCount: number } | null {
+  const current = story.nodes[story.currentNodeId];
+  const scene = current?.isEnding
+    ? current
+    : (Object.values(story.nodes).find((node) => node.isEnding) ?? null);
+  if (!scene) return null;
+
+  const path = getActivePath(story, scene.id);
+  if (!path) return null;
+  return { scene, pageCount: path.length };
+}

@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -39,6 +38,13 @@ import SceneBeingWritten from "./SceneBeingWritten";
 import StoryBook from "./StoryBook";
 import StoryChoices from "./StoryChoices";
 import StoryPaths from "./StoryPaths";
+import Button from "./ui/Button";
+import Card from "./ui/Card";
+import ChoiceButton from "./ui/ChoiceButton";
+import Eyebrow from "./ui/Eyebrow";
+import LinkAction from "./ui/LinkAction";
+import ProgressTrail from "./ui/ProgressTrail";
+import TextInput from "./ui/TextInput";
 
 type Phase =
   | "questions"
@@ -99,27 +105,27 @@ type InlineGenerationState =
     };
 
 const cheers = [
-  "Hi there! I'm Sparkle! Let's make a story together!",
-  "Ooh, I can't wait to hear more!",
-  "What a great answer!",
-  "This story is going to be amazing!",
-  "You're doing wonderfully!",
-  "Ooh, exciting choice!",
-  "I love it! Keep going!",
-  "We're getting close to story time!",
-  "Don't worry, every hero has fears!",
-  "Almost there, brave storyteller!",
-  "One of my favorites too!",
-  "Last one - then it's story time!",
+  "A few questions first, then the story starts.",
+  "Good. That goes straight onto the first page.",
+  "Every answer changes what happens next.",
+  "There is no wrong answer here.",
+  "Keep going. The story is listening.",
+  "That will make a fine beginning.",
+  "Nobody has read this story before.",
+  "Not far now.",
+  "Every hero is afraid of something.",
+  "Almost there.",
+  "That is a good one to choose.",
+  "Last question, and then the first page.",
 ];
 
 const writingMessages = [
-  "Sparkle is writing your opening...",
-  "Dipping the quill in stardust...",
-  "Sprinkling in a little magic...",
-  "Painting the castle towers...",
-  "Waking up the friendly dragons...",
-  "Almost ready for story time...",
+  "The first page is being written",
+  "The ink is going onto the paper",
+  "The opening scene is taking shape",
+  "The castle towers are being drawn",
+  "The dragons are waking up",
+  "Almost ready to read",
 ];
 
 function newId(): string {
@@ -439,7 +445,7 @@ export default function StoryGame({
         setGenerationError(
           generationErrorMessage(
             payload,
-            "Sparkle lost the story thread. Please try again."
+            "The story lost its thread. Please try again."
           )
         );
         setPhase("generation-error");
@@ -473,7 +479,7 @@ export default function StoryGame({
         return;
       }
       setGenerationError(
-        "Sparkle lost the story thread. Please check your connection and try again."
+        "The story lost its thread. Please check your connection and try again."
       );
       setPhase("generation-error");
     } finally {
@@ -546,7 +552,7 @@ export default function StoryGame({
       choiceLabel: choice.label,
     };
 
-    announce(`Sparkle is writing the next scene after: ${choice.label}.`);
+    announce(`The next scene is being written after: ${choice.label}.`);
     setNewSceneId(null);
     setInlineGeneration({ status: "pending", kind: "suggested", ...requestState });
 
@@ -584,7 +590,7 @@ export default function StoryGame({
           ...requestState,
           message: generationErrorMessage(
             payload,
-            "Sparkle lost the story thread. Please try that choice again."
+            "The story lost its thread. Please try that choice again."
           ),
         });
         return;
@@ -603,7 +609,7 @@ export default function StoryGame({
         kind: "suggested",
         ...requestState,
         message:
-          "Sparkle lost the story thread. Please check your connection and try that choice again.",
+          "The story lost its thread. Please check your connection and try that choice again.",
       });
     } finally {
       if (isCurrent()) abortRef.current = null;
@@ -634,7 +640,7 @@ export default function StoryGame({
         kind: "suggested",
         ...requestState,
         message:
-          "That part of the story changed before Sparkle finished. Please choose again.",
+          "That part of the story changed before the scene was finished. Please choose again.",
       });
       return;
     }
@@ -694,7 +700,7 @@ export default function StoryGame({
       choiceLabel: label,
     };
 
-    announce(`Sparkle is writing the next scene after your idea: ${label}.`);
+    announce(`The next scene is being written after your idea: ${label}.`);
     setNewSceneId(null);
     setInlineGeneration({ status: "pending", kind: "custom", ...requestState });
 
@@ -734,7 +740,7 @@ export default function StoryGame({
           ...requestState,
           message: generationErrorMessage(
             payload,
-            "Sparkle lost the story thread. Please try that idea again."
+            "The story lost its thread. Please try that idea again."
           ),
         });
         return;
@@ -754,7 +760,7 @@ export default function StoryGame({
         isSafetyRejection: false,
         ...requestState,
         message:
-          "Sparkle lost the story thread. Please check your connection and try that idea again.",
+          "The story lost its thread. Please check your connection and try that idea again.",
       });
     } finally {
       if (isCurrent()) abortRef.current = null;
@@ -786,7 +792,7 @@ export default function StoryGame({
         isSafetyRejection: false,
         ...requestState,
         message:
-          "That part of the story changed before Sparkle finished. Please choose again.",
+          "That part of the story changed before the scene was finished. Please choose again.",
       });
       return;
     }
@@ -841,7 +847,7 @@ export default function StoryGame({
       choiceLabel: "Finish this adventure",
     };
 
-    announce("Sparkle is writing the ending.");
+    announce("The ending is being written.");
     setNewSceneId(null);
     setInlineGeneration({ status: "pending", kind: "finish", ...requestState });
 
@@ -875,7 +881,7 @@ export default function StoryGame({
           ...requestState,
           message: generationErrorMessage(
             payload,
-            "Sparkle lost the story thread. Please try finishing again."
+            "The story lost its thread. Please try finishing again."
           ),
         });
         return;
@@ -894,7 +900,7 @@ export default function StoryGame({
         kind: "finish",
         ...requestState,
         message:
-          "Sparkle lost the story thread. Please check your connection and try finishing again.",
+          "The story lost its thread. Please check your connection and try finishing again.",
       });
     } finally {
       if (isCurrent()) abortRef.current = null;
@@ -924,7 +930,7 @@ export default function StoryGame({
         kind: "finish",
         ...requestState,
         message:
-          "That part of the story changed before Sparkle finished. Please try again.",
+          "That part of the story changed before the scene was finished. Please try again.",
       });
       return;
     }
@@ -1049,22 +1055,18 @@ export default function StoryGame({
 
   if (phase === "restoring") {
     return (
-      <div className="flex flex-1 items-center justify-center px-6 py-12">
+      <div className="flex flex-1 items-center justify-center px-6 py-16">
         <main className="text-center">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={104}
-            height={104}
-            className="sf-float mx-auto"
-          />
           <h1
             ref={phaseHeadingRef}
             tabIndex={-1}
-            className="mt-6 font-display text-2xl font-bold text-indigo-950 outline-none"
+            className="m-0 font-display text-2xl leading-snug font-semibold tracking-display text-terracotta-3 outline-none"
           >
-            Opening your saved story...
+            Opening your saved story
           </h1>
+          <p aria-hidden="true" className="sf-breathe mt-3 font-story text-2xl leading-none text-ink-3">
+            …
+          </p>
           <p aria-live="polite" aria-busy="true" className="sr-only">
             Opening your saved story.
           </p>
@@ -1075,33 +1077,33 @@ export default function StoryGame({
 
   if (phase === "writing") {
     return (
-      <div className="flex flex-1 items-center justify-center px-6 py-12">
+      <div className="flex flex-1 items-center justify-center px-6 py-16">
         <main className="text-center">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={120}
-            height={120}
-            className="sf-float mx-auto"
-          />
           <h1
             ref={phaseHeadingRef}
             tabIndex={-1}
-            className="mt-6 font-display text-2xl font-bold text-indigo-950 outline-none"
+            className="m-0 font-display text-2xl leading-snug font-semibold tracking-display text-terracotta-3 outline-none"
           >
-            <span key={writingMessage} className="sf-pop-in inline-block">
+            <span key={writingMessage} className="sf-drift-in inline-block">
               {writingMessages[writingMessage]}
             </span>
           </h1>
-          <p aria-live="polite" aria-busy="true" className="sr-only">
-            Sparkle is writing your story.
+          <p aria-hidden="true" className="sf-breathe mt-3 font-story text-2xl leading-none text-ink-3">
+            …
           </p>
-          <div aria-hidden="true" className="mt-6 flex justify-center gap-2">
+          <p aria-live="polite" aria-busy="true" className="sr-only">
+            Your story is being written.
+          </p>
+          <div aria-hidden="true" className="mt-8 flex justify-center gap-2">
             {writingMessages.map((_, index) => (
               <span
                 key={index}
-                className={`h-2 w-2 rounded-full transition-colors duration-300 ${
-                  index === writingMessage ? "bg-amber-400" : "bg-indigo-200"
+                className={`rounded-pill transition-all duration-200 ease-out-soft ${
+                  index === writingMessage
+                    ? "size-3 bg-terracotta-3"
+                    : index < writingMessage
+                      ? "size-2 bg-olive-2"
+                      : "size-2 bg-paper-4"
                 }`}
               />
             ))}
@@ -1115,38 +1117,23 @@ export default function StoryGame({
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12">
         <main className="w-full max-w-lg text-center">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={104}
-            height={104}
-            className="mx-auto"
-          />
           <h1
             ref={phaseHeadingRef}
             tabIndex={-1}
-            className="mt-5 font-display text-3xl font-bold text-indigo-950 outline-none"
+            className="m-0 font-display text-2xl leading-snug font-semibold tracking-display text-terracotta-3 outline-none"
           >
             The story page needs another try
           </h1>
-          <p role="alert" className="mt-3 text-lg text-slate-600">
+          <p role="alert" className="mt-4 text-md leading-body text-ink-2">
             {generationError}
           </p>
-          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-            <button
-              type="button"
-              onClick={() => void generateOpening()}
-              className="rounded-full bg-amber-400 px-7 py-3 font-bold text-indigo-950 shadow-md transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <Button type="button" onClick={() => void generateOpening()}>
               Try again
-            </button>
-            <button
-              type="button"
-              onClick={returnToQuestions}
-              className="rounded-full border-2 border-indigo-300 px-7 py-3 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
+            </Button>
+            <Button type="button" variant="outline" onClick={returnToQuestions}>
               Change my answers
-            </button>
+            </Button>
           </div>
         </main>
       </div>
@@ -1157,35 +1144,23 @@ export default function StoryGame({
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12">
         <main className="w-full max-w-lg text-center">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={104}
-            height={104}
-            className="mx-auto"
-          />
           <h1
             ref={phaseHeadingRef}
             tabIndex={-1}
-            className="mt-5 font-display text-3xl font-bold text-indigo-950 outline-none"
+            className="m-0 font-display text-2xl leading-snug font-semibold tracking-display text-terracotta-3 outline-none"
           >
             We could not open that story
           </h1>
-          <p className="mt-3 text-lg text-slate-600">{recoveryMessage}</p>
-          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link
-              href="/stories"
-              className="rounded-full bg-amber-400 px-7 py-3 font-bold text-indigo-950 shadow-md transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
-              My Stories
-            </Link>
-            <button
-              type="button"
-              onClick={resetToQuestions}
-              className="rounded-full border-2 border-indigo-300 px-7 py-3 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
+          <p className="mt-4 text-md leading-body text-ink-2">
+            {recoveryMessage}
+          </p>
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <Button as={Link} href="/stories">
+              My Shelf
+            </Button>
+            <Button type="button" variant="outline" onClick={resetToQuestions}>
               Start a new story
-            </button>
+            </Button>
           </div>
         </main>
       </div>
@@ -1196,31 +1171,21 @@ export default function StoryGame({
     return (
       <div className="flex flex-1 items-center justify-center px-6 py-12">
         <main className="w-full max-w-lg text-center">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={104}
-            height={104}
-            className="mx-auto"
-          />
           <h1
             ref={phaseHeadingRef}
             tabIndex={-1}
-            className="mt-5 font-display text-3xl font-bold text-indigo-950 outline-none"
+            className="m-0 font-display text-2xl leading-snug font-semibold tracking-display text-terracotta-3 outline-none"
           >
-            My Stories is full
+            Your shelf is full
           </h1>
-          <p role="alert" className="mt-3 text-lg text-slate-600">
-            You already have {STORY_LIBRARY_LIMIT} saved stories. Delete one
-            in My Stories before starting a new adventure.
+          <p role="alert" className="mt-4 text-md leading-body text-ink-2">
+            You already have {STORY_LIBRARY_LIMIT} stories on the shelf. Take
+            one off before starting a new adventure.
           </p>
-          <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link
-              href="/stories"
-              className="rounded-full bg-amber-400 px-7 py-3 font-bold text-indigo-950 shadow-md transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
-              My Stories
-            </Link>
+          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+            <Button as={Link} href="/stories">
+              My Shelf
+            </Button>
           </div>
         </main>
       </div>
@@ -1281,13 +1246,12 @@ export default function StoryGame({
           onCancel={cancelInlineGeneration}
         />
       ) : slot.kind === "ending" ? (
-        <div className="mt-8 rounded-lg border-2 border-emerald-200 bg-emerald-50 p-6 text-center">
-          <p className="font-display text-xl font-bold text-emerald-800">
-            This path has reached its ending!
+        <div className="mt-8 rounded-md border border-paper-4 bg-paper-2 p-6 text-center">
+          <p className="m-0 font-display text-xl leading-snug font-semibold tracking-display text-terracotta-3">
+            This path has reached its ending
           </p>
-          <p className="mt-2 text-emerald-700">
-            Explore Story Paths to revisit an earlier decision and discover
-            another ending.
+          <p className="mt-3 text-base leading-body text-ink-2">
+            Turn back through the book to read an earlier decision again.
           </p>
         </div>
       ) : (
@@ -1309,48 +1273,44 @@ export default function StoryGame({
       );
 
     return (
-      <div className="flex-1 px-4 py-10 sm:px-6 sm:py-12">
+      <div className="flex-1 px-6 py-10 sm:px-8">
         {celebrate && <Confetti />}
-        <main className="mx-auto w-full max-w-6xl">
+        <main className="mx-auto w-full max-w-(--content-width)">
           <p aria-live="polite" className="sr-only">
             <span key={storyStatus.key}>{storyStatus.text}</span>
           </p>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link
-              href="/stories"
-              className="font-bold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
-              My Stories
-            </Link>
-            <button
+            <LinkAction href="/stories">← My Shelf</LinkAction>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={resetToQuestions}
-              className="rounded-full border-2 border-indigo-300 px-5 py-2 font-bold text-indigo-800 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             >
               Start a new story
-            </button>
+            </Button>
           </div>
 
           {storageWarning && (
             <p
               role="status"
-              className="mt-5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 font-semibold text-amber-900"
+              className="mt-5 rounded-md border border-paper-4 bg-paper-2 px-4 py-3 text-base leading-body font-bold text-ink-1"
             >
               {storageWarning}
             </p>
           )}
 
-          <p className="mt-8 text-center font-display text-base font-bold uppercase text-indigo-600">
-            <span aria-hidden="true">{category.emoji}</span> {category.title}
+          <p className="mt-8 text-center">
+            <Eyebrow>{category.title}</Eyebrow>
           </p>
-          <h1 className="mt-2 [overflow-wrap:anywhere] text-center font-display text-3xl font-bold text-indigo-950 sm:text-5xl">
+          <h1 className="mt-3 [overflow-wrap:anywhere] text-center font-display text-2xl leading-tight font-bold tracking-display text-terracotta-3 text-pretty sm:text-3xl">
             {story.title}
           </h1>
-          <p className="mt-3 text-center font-semibold text-story-sepia">
+          <p className="mt-3 text-center text-base leading-body text-ink-3">
             A story starring {story.answers.name}
           </p>
 
-          <div className="mt-9 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="mt-10 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="min-w-0">
               <StoryBook
                 key={story.id}
@@ -1380,61 +1340,37 @@ export default function StoryGame({
     );
   }
 
+  const isLastQuestion = step === questions.length - 1;
+
   return (
-    <div className="flex-1 px-4 py-10 sm:px-6">
-      <main className="mx-auto w-full max-w-xl">
-        <Link
-          href="/"
-          className="text-sm font-bold text-indigo-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-        >
-          All adventures
-        </Link>
-
-        <div className="mt-4 flex items-center gap-3">
-          <span aria-hidden="true" className="text-4xl">
-            {category.emoji}
-          </span>
-          <div>
-            <h1 className="font-display text-2xl font-bold text-indigo-950">
-              {category.title}
-            </h1>
-            <p className="text-sm text-slate-600">
-              Question {step + 1} of {questions.length}
-            </p>
-          </div>
-        </div>
-
-        <div
-          role="progressbar"
-          aria-label="Questionnaire progress"
-          aria-valuemin={1}
-          aria-valuemax={questions.length}
-          aria-valuenow={step + 1}
-          aria-valuetext={`Question ${step + 1} of ${questions.length}`}
-          className="mt-4 h-3 w-full overflow-hidden rounded-full bg-white shadow-inner"
-        >
+    <div className="flex-1 px-6 py-12 sm:px-8">
+      <main className="mx-auto w-full max-w-[720px]">
+        <div className="flex flex-wrap items-center justify-between gap-6">
+          <LinkAction href="/">← All Adventures</LinkAction>
           <div
-            className="relative h-full overflow-hidden rounded-full bg-amber-400 transition-[width] duration-500 ease-out"
-            style={{ width: `${((step + 1) / questions.length) * 100}%` }}
+            role="progressbar"
+            aria-label="Questionnaire progress"
+            aria-valuemin={1}
+            aria-valuemax={questions.length}
+            aria-valuenow={step + 1}
+            aria-valuetext={`Question ${step + 1} of ${questions.length}`}
           >
-            <span className="sf-shimmer absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-white/70 to-transparent" />
+            <ProgressTrail
+              total={questions.length}
+              current={step + 1}
+              label={`Question ${step + 1} of ${questions.length}`}
+            />
           </div>
         </div>
 
-        <div className="mt-8 flex items-end gap-3">
-          <Image
-            src="/illustrations/mascot.svg"
-            alt=""
-            width={72}
-            height={72}
-            className="sf-float hidden shrink-0 sm:block"
-          />
-          <div className="relative rounded-lg bg-indigo-100 px-4 py-2 text-sm font-semibold text-indigo-900">
-            <span key={step} className="sf-pop-in inline-block">
-              {cheers[step % cheers.length]}
-            </span>
-            <span className="absolute -left-2 bottom-3 hidden h-0 w-0 border-y-8 border-r-8 border-y-transparent border-r-indigo-100 sm:block" />
-          </div>
+        <div key={question.id} className="sf-drift-in mt-10 text-center">
+          <Eyebrow>{category.title}</Eyebrow>
+          <h1 className="mt-4 font-display text-2xl leading-tight font-bold tracking-display text-terracotta-3 text-pretty sm:text-3xl">
+            {question.prompt}
+          </h1>
+          <p className="mx-auto mt-4 max-w-(--measure-prose) text-md leading-body text-ink-3">
+            {cheers[step % cheers.length]}
+          </p>
         </div>
 
         <form
@@ -1442,55 +1378,48 @@ export default function StoryGame({
             event.preventDefault();
             nextQuestion();
           }}
-          className="mt-4 rounded-lg bg-white p-6 shadow-lg sm:p-8"
         >
-          <div key={question.id} className="sf-pop-in">
+          {question.chips && question.chips.length > 0 && (
+            <div
+              role="group"
+              aria-label={`Quick answers for: ${question.prompt}`}
+              className="mt-12 grid gap-4"
+            >
+              {question.chips.map((chip, index) => (
+                <ChoiceButton
+                  key={chip}
+                  index={index + 1}
+                  selected={currentAnswer === chip}
+                  onClick={() =>
+                    setAnswers((current) => ({
+                      ...current,
+                      [question.id]: chip,
+                    }))
+                  }
+                >
+                  {chip}
+                </ChoiceButton>
+              ))}
+            </div>
+          )}
+
+          <Card className="mt-10 p-8">
             <label
               htmlFor="answer"
-              className="block font-display text-xl font-bold text-indigo-950"
+              className="block font-display text-xl leading-snug font-semibold tracking-display text-terracotta-3"
             >
-              {question.prompt}
+              {question.chips && question.chips.length > 0
+                ? "Or write your own"
+                : "Your answer"}
             </label>
-
-            {question.chips && question.chips.length > 0 && (
-              <div
-                role="group"
-                aria-label={`Quick answers for: ${question.prompt}`}
-                className="mt-3 flex flex-wrap gap-2"
-              >
-                {question.chips.map((chip) => {
-                  const isSelected = currentAnswer === chip;
-                  return (
-                    <button
-                      key={chip}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() =>
-                        setAnswers((current) => ({
-                          ...current,
-                          [question.id]: chip,
-                        }))
-                      }
-                      className={`rounded-full border-2 px-4 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 ${
-                        isSelected
-                          ? "border-amber-400 bg-amber-50 text-indigo-950"
-                          : "border-indigo-200 text-indigo-700 hover:border-indigo-400 hover:bg-indigo-50"
-                      }`}
-                    >
-                      {chip}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {question.chips && question.chips.length > 0 && (
-              <p className="mt-3 text-sm font-semibold text-slate-600">
-                Or type your own:
-              </p>
-            )}
-            <input
+            <p className="mt-2 mb-5 text-base leading-body text-ink-3">
+              {question.chips && question.chips.length > 0
+                ? "Anything at all. You can change it later."
+                : "There is no wrong answer. You can change it later."}
+            </p>
+            <TextInput
               id="answer"
+              inputSize="lg"
               type={question.type ?? "text"}
               min={question.type === "number" ? 1 : undefined}
               max={question.type === "number" ? 17 : undefined}
@@ -1505,29 +1434,27 @@ export default function StoryGame({
                 }))
               }
               placeholder={question.placeholder}
-              className="mt-2 w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-4 py-3 text-lg text-indigo-950 outline-none transition-[border-color,box-shadow,transform] duration-200 ease-out placeholder:text-slate-600 focus:scale-[1.01] focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
             />
-          </div>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <button
+          </Card>
+
+          <div className="mt-12 flex flex-wrap items-center justify-between gap-4">
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => setStep((current) => Math.max(0, current - 1))}
               disabled={step === 0}
-              className="rounded-full px-5 py-2 font-bold text-slate-600 transition-colors enabled:hover:bg-slate-100 enabled:active:scale-95 disabled:opacity-40"
             >
               Back
-            </button>
-            <div className="flex items-center gap-3">
-              <button
-                type="submit"
-                disabled={!canContinue}
-                className="rounded-full bg-amber-400 px-6 py-3 text-base font-bold text-indigo-950 shadow-md transition-[transform,background-color,box-shadow] duration-200 ease-out enabled:hover:-translate-y-0.5 enabled:hover:bg-amber-300 enabled:hover:shadow-lg enabled:active:translate-y-0 enabled:active:scale-95 disabled:opacity-40 sm:px-8 sm:text-lg"
-              >
-                {step === questions.length - 1 ? "Make my story!" : "Next"}
-              </button>
-            </div>
+            </Button>
+            <Button type="submit" size="lg" disabled={!canContinue}>
+              {isLastQuestion ? "Write my story" : "Next question"}
+            </Button>
           </div>
         </form>
+
+        <p className="mt-16 text-center text-xs leading-snug text-ink-3">
+          Answers are kept in this browser, on this device only.
+        </p>
       </main>
     </div>
   );

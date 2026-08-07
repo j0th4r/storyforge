@@ -2,14 +2,24 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { storyHasEnding, type BranchingStory } from "../_lib/branching-story";
+import {
+  getLastPage,
+  storyHasEnding,
+  type BranchingStory,
+} from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
+import { highlightAnswers } from "../_lib/highlight";
 import {
   deleteStory,
   readStoryLibrary,
   renameStory,
   STORY_LIBRARY_LIMIT,
 } from "../_lib/story-library";
+import BookCoverCard from "./ui/BookCoverCard";
+import Button from "./ui/Button";
+import Eyebrow from "./ui/Eyebrow";
+import SectionHeading from "./ui/SectionHeading";
+import TextInput from "./ui/TextInput";
 
 type LibraryState =
   | { status: "loading"; stories: [] }
@@ -21,27 +31,98 @@ type RowMode =
   | { kind: "renaming"; value: string }
   | { kind: "confirm-delete" };
 
-const dateFormatter = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
-
-function formatUpdatedAt(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "Unknown time";
-  return dateFormatter.format(parsed);
-}
-
 function categoryTitle(slug: string): string {
   return getCategory(slug)?.title ?? slug;
 }
 
-function StoryRow({
+/**
+ * The name the story stars, taken from the child's own answers. Falls back to
+ * nothing rather than to a placeholder — a cover with no name on it is fine.
+ */
+function starring(story: BranchingStory): string | null {
+  const name = story.answers.name?.trim();
+  return name ? name : null;
+}
+
+function sceneCount(story: BranchingStory): number {
+  return Object.keys(story.nodes).length;
+}
+
+/**
+ * The last page of a finished book, printed on the paper it belongs to and set
+ * beside its closed cover: the ending's prose in the story serif, with the
+ * child's own words still marked in it, the book's actions, and the page
+ * number in the corner.
+ *
+ * The shelf shows the ending itself and not a summary, because the last page
+ * is the thing a child wants to see again — and it is the only place outside
+ * the reader where story prose is allowed to appear.
+ */
+function LastPage({
   story,
+  children,
+}: {
+  story: BranchingStory;
+  /** The book's actions, printed on the page beneath the prose. */
+  children: React.ReactNode;
+}) {
+  const lastPage = getLastPage(story);
+  if (!lastPage) return null;
+
+  const segments = highlightAnswers(lastPage.scene.text, story.answers);
+
+  return (
+    <div className="overflow-hidden rounded-md shadow-float">
+      <div className="sf-paper relative bg-paper-0 p-6 inset-shadow-page sm:p-10">
+        <p className="sf-rule-heading mb-5">
+          <Eyebrow tone="muted" as="span">
+            The last page
+          </Eyebrow>
+        </p>
+        {/* A shelf panel is not the reader. The prose steps down to the body
+            size so a whole ending fits beside its cover without scrolling,
+            while keeping the story leading that makes it read as printed.
+            It runs the full width of the panel as a single column rather than
+            taking the reader's measure — the ending is a few sentences, so it
+            never gets long enough for the line length to work against it. */}
+        <p className="m-0 w-full font-story text-base leading-story text-ink-2 text-pretty">
+          {segments.map((segment, index) =>
+            segment.highlight ? (
+              <mark key={index} className="rounded-xs bg-gold-1 px-1 text-ink-1">
+                {segment.text}
+              </mark>
+            ) : (
+              <span key={index}>{segment.text}</span>
+            )
+          )}{" "}
+          <em className="text-ink-3">The End.</em>
+        </p>
+        <div className="mt-8 flex flex-wrap gap-3">{children}</div>
+        <span
+          aria-hidden="true"
+          className="absolute right-6 bottom-3 text-xs leading-snug text-ink-3"
+        >
+          {lastPage.pageCount}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A shelf tile: the olive-matted cover with the title set on cream paper, and
+ * the story's position underneath it in the app's own voice. A finished book
+ * additionally lies open at its last page beside the cover (see LastPage).
+ */
+function StoryTile({
+  story,
+  showLastPage = false,
   onRenamed,
   onDeleted,
 }: {
   story: BranchingStory;
+  /** Finished books lie open on the shelf; unfinished ones stay closed. */
+  showLastPage?: boolean;
   onRenamed: (storyId: string, title: string, updatedAt: string) => void;
   onDeleted: (storyId: string) => void;
 }) {
@@ -53,6 +134,9 @@ function StoryRow({
   const deleteToggleRef = useRef<HTMLButtonElement>(null);
   const renameInputId = useId();
   const hasEnding = storyHasEnding(story);
+  const name = starring(story);
+  const scenes = sceneCount(story);
+  const href = `/play/${story.category}?story=${encodeURIComponent(story.id)}`;
 
   useEffect(() => {
     if (mode.kind === "renaming") {
@@ -128,132 +212,245 @@ function StoryRow({
     onDeleted(story.id);
   }
 
+  const cover = (
+    <BookCoverCard>
+      <div className="sf-paper flex h-[200px] flex-col items-center justify-center gap-4 bg-paper-0 p-5 text-center">
+        <span className="[overflow-wrap:anywhere] font-display text-md leading-tight font-semibold tracking-display text-terracotta-3 text-pretty">
+          {story.title}
+        </span>
+        <span aria-hidden="true" className="h-px w-7 bg-paper-4" />
+        {name ? <Eyebrow tone="muted">Starring {name}</Eyebrow> : null}
+      </div>
+    </BookCoverCard>
+  );
+
+  const actions =
+    mode.kind === "confirm-delete" ? (
+      <div
+        role="alertdialog"
+        aria-label={`Remove ${story.title}`}
+        className="w-full rounded-md border border-paper-4 bg-paper-2 p-4"
+      >
+        <p
+          role={deleteError ? "alert" : undefined}
+          className="text-xs leading-snug font-bold text-ink-1"
+        >
+          {deleteError ??
+            `Take “${story.title}” off the shelf? It cannot come back.`}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={confirmDelete}
+          >
+            Take it off
+          </Button>
+          <Button type="button" variant="ghost" size="sm" onClick={cancelDelete}>
+            Keep it
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <>
+        <Button as={Link} href={href} size="sm">
+          {hasEnding ? "Read it again" : "Keep reading"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          ref={renameToggleRef}
+          onClick={startRename}
+        >
+          Rename
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          ref={deleteToggleRef}
+          onClick={startDelete}
+        >
+          Remove
+        </Button>
+      </>
+    );
+
+  const renameForm = (
+    <form onSubmit={submitRename}>
+      <label
+        htmlFor={renameInputId}
+        className="block font-display text-base font-semibold tracking-display text-terracotta-3"
+      >
+        Story title
+      </label>
+      {renameError && (
+        <p role="alert" className="mt-1 text-xs font-bold text-terracotta-4">
+          {renameError}
+        </p>
+      )}
+      <TextInput
+        id={renameInputId}
+        ref={renameInputRef}
+        type="text"
+        maxLength={100}
+        value={mode.kind === "renaming" ? mode.value : story.title}
+        invalid={renameError != null}
+        onChange={(event) =>
+          setMode({ kind: "renaming", value: event.target.value })
+        }
+        className="mt-2"
+      />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button type="submit" size="sm">
+          Save name
+        </Button>
+        <Button type="button" variant="outline" size="sm" onClick={cancelRename}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+
+  const coverColumn = (
+    <div className="w-[164px]">
+      <div className="group">
+        <Link href={href} className="block">
+          {cover}
+        </Link>
+      </div>
+      <p className="mt-3 text-xs leading-snug text-ink-3">
+        {categoryTitle(story.category)} ·{" "}
+        {hasEnding
+          ? `${scenes} ${scenes === 1 ? "scene" : "scenes"}`
+          : `Scene ${scenes}`}
+      </p>
+    </div>
+  );
+
+  // A finished book lies open beside its cover, so the last page is the thing
+  // the shelf actually shows. It needs the full row, not a 164px column.
+  if (showLastPage) {
+    return (
+      <li className="grid w-full gap-12 md:grid-cols-[170px_minmax(0,1fr)] md:items-center">
+        {coverColumn}
+        {mode.kind === "renaming" ? (
+          <div className="max-w-md">{renameForm}</div>
+        ) : (
+          <LastPage story={story}>{actions}</LastPage>
+        )}
+      </li>
+    );
+  }
+
   return (
-    <li className="rounded-lg border-2 border-indigo-100 bg-white p-5 shadow-sm">
+    <li className="w-[164px]">
       {mode.kind === "renaming" ? (
         <form onSubmit={submitRename}>
           <label
             htmlFor={renameInputId}
-            className="block text-sm font-bold text-indigo-950"
+            className="block font-display text-base font-semibold tracking-display text-terracotta-3"
           >
             Story title
           </label>
           {renameError && (
-            <p role="alert" className="mt-1 text-sm font-semibold text-rose-700">
+            <p role="alert" className="mt-1 text-xs font-bold text-terracotta-4">
               {renameError}
             </p>
           )}
-          <input
+          <TextInput
             id={renameInputId}
             ref={renameInputRef}
             type="text"
             maxLength={100}
             value={mode.value}
+            invalid={renameError != null}
             onChange={(event) =>
               setMode({ kind: "renaming", value: event.target.value })
             }
-            className="mt-2 w-full rounded-lg border-2 border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-950 outline-none focus:border-amber-400 focus:shadow-[0_0_0_4px_rgba(251,191,36,0.2)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
+            className="mt-2"
           />
           <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="submit"
-              className="rounded-full bg-amber-400 px-5 py-2 text-sm font-bold text-indigo-950 shadow-sm transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
+            <Button type="submit" size="sm">
               Save name
-            </button>
-            <button
-              type="button"
-              onClick={cancelRename}
-              className="rounded-full border-2 border-indigo-200 px-5 py-2 text-sm font-bold text-indigo-700 transition hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-            >
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={cancelRename}>
               Cancel
-            </button>
+            </Button>
           </div>
         </form>
       ) : (
         <>
-          <Link
-            href={`/play/${story.category}?story=${encodeURIComponent(story.id)}`}
-            className="block rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-          >
-            <p className="[overflow-wrap:anywhere] font-display text-xl font-bold text-indigo-950">
-              {story.title}
-            </p>
-          </Link>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-semibold text-indigo-600">
-              {categoryTitle(story.category)}
-            </span>
-            <span aria-hidden="true" className="text-slate-300">
-              •
-            </span>
-            <span className="text-slate-500">
-              Updated {formatUpdatedAt(story.updatedAt)}
-            </span>
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-bold uppercase ${
-                hasEnding
-                  ? "bg-emerald-100 text-emerald-700"
-                  : "bg-sky-100 text-sky-700"
-              }`}
-            >
-              {hasEnding ? "Has an ending" : "In progress"}
-            </span>
+          <div className="group">
+            <Link href={href} className="block">
+              {cover}
+            </Link>
           </div>
 
+          <p className="mt-3 text-xs leading-snug text-ink-3">
+            {categoryTitle(story.category)} ·{" "}
+            {hasEnding
+              ? `${scenes} ${scenes === 1 ? "scene" : "scenes"}`
+              : `Scene ${scenes}`}
+          </p>
+
           {mode.kind === "confirm-delete" ? (
-            <div className="mt-4 rounded-lg border-2 border-rose-200 bg-rose-50 p-4">
-              {deleteError ? (
-                <p role="alert" className="font-semibold text-rose-900">
-                  {deleteError}
-                </p>
-              ) : (
-                <p className="font-semibold text-rose-900">
-                  Delete &ldquo;{story.title}&rdquo; forever? This cannot be
-                  undone.
-                </p>
-              )}
+            <div
+              role="alertdialog"
+              aria-label={`Delete ${story.title}`}
+              className="mt-4 rounded-md border border-paper-4 bg-paper-2 p-4"
+            >
+              <p
+                role={deleteError ? "alert" : undefined}
+                className="text-xs leading-snug font-bold text-ink-1"
+              >
+                {deleteError ??
+                  `Take “${story.title}” off the shelf? It cannot come back.`}
+              </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={confirmDelete}
-                  className="rounded-full bg-rose-600 px-5 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-rose-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
                 >
-                  Delete story
-                </button>
-                <button
+                  Take it off
+                </Button>
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={cancelDelete}
-                  className="rounded-full border-2 border-indigo-200 px-5 py-2 text-sm font-bold text-indigo-700 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
                 >
-                  Cancel
-                </button>
+                  Keep it
+                </Button>
               </div>
             </div>
           ) : (
             <div className="mt-4 flex flex-wrap gap-2">
-              <Link
-                href={`/play/${story.category}?story=${encodeURIComponent(story.id)}`}
-                className="rounded-full bg-amber-400 px-5 py-2 text-sm font-bold text-indigo-950 shadow-sm transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-              >
-                Continue story
-              </Link>
-              <button
+              <Button as={Link} href={href} size="sm">
+                {hasEnding ? "Read it again" : "Keep reading"}
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 ref={renameToggleRef}
                 onClick={startRename}
-                className="rounded-full border-2 border-indigo-200 px-5 py-2 text-sm font-bold text-indigo-700 transition hover:border-indigo-400 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
               >
                 Rename
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 ref={deleteToggleRef}
                 onClick={startDelete}
-                className="rounded-full border-2 border-rose-200 px-5 py-2 text-sm font-bold text-rose-700 transition hover:border-rose-400 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
               >
-                Delete
-              </button>
+                Remove
+              </Button>
             </div>
           )}
         </>
@@ -262,25 +459,51 @@ function StoryRow({
   );
 }
 
-function NewStoryAction({ atLimit }: { atLimit: boolean }) {
-  if (atLimit) {
-    return (
-      <p
-        role="status"
-        className="rounded-full border-2 border-amber-300 bg-amber-50 px-5 py-2 text-sm font-semibold text-amber-900"
-      >
-        My Stories is full. Delete a story below to start a new one.
-      </p>
-    );
-  }
-
+/**
+ * One shelf: a heading with a hairline under it and a count on the right,
+ * then the covers.
+ */
+function Shelf({
+  title,
+  stories,
+  showLastPage = false,
+  onRenamed,
+  onDeleted,
+}: {
+  title: string;
+  stories: BranchingStory[];
+  /** Lay each book open at its last page rather than showing a closed cover. */
+  showLastPage?: boolean;
+  onRenamed: (storyId: string, title: string, updatedAt: string) => void;
+  onDeleted: (storyId: string) => void;
+}) {
+  if (stories.length === 0) return null;
   return (
-    <Link
-      href="/play/magical-kingdom"
-      className="rounded-full bg-amber-400 px-6 py-3 font-bold text-indigo-950 shadow-md transition hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700"
-    >
-      New story
-    </Link>
+    <section className="mt-24">
+      <div className="flex items-baseline justify-between gap-6 border-b border-paper-3 pb-4">
+        <SectionHeading size="md">{title}</SectionHeading>
+        <span className="text-xs leading-snug text-ink-3">
+          {stories.length} {stories.length === 1 ? "story" : "stories"}
+        </span>
+      </div>
+      <ul
+        className={
+          showLastPage
+            ? "mt-10 grid list-none gap-16 p-0"
+            : "mt-10 flex list-none flex-wrap gap-12 p-0"
+        }
+      >
+        {stories.map((story) => (
+          <StoryTile
+            key={story.id}
+            story={story}
+            showLastPage={showLastPage}
+            onRenamed={onRenamed}
+            onDeleted={onDeleted}
+          />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -339,58 +562,85 @@ export default function StoriesLibrary() {
   }
 
   if (state.status === "loading") {
+    // No spinner. While something is being fetched the page says so in the
+    // story's own serif, breathing rather than turning.
     return (
-      <p aria-live="polite" className="mt-8 text-center text-slate-600">
-        Opening My Stories...
+      <p
+        aria-live="polite"
+        className="mt-16 text-center font-story text-lg text-ink-3"
+      >
+        Opening your shelf<span className="sf-breathe">…</span>
       </p>
     );
   }
 
   if (state.status === "error") {
     return (
-      <div className="mt-8 rounded-lg border border-amber-300 bg-amber-50 p-5 text-center">
-        <p role="alert" className="font-semibold text-amber-950">
-          My Stories cannot be read in this browser right now.
+      <div className="mt-16 rounded-md border border-paper-4 bg-paper-2 p-8 text-center">
+        <p role="alert" className="font-display text-md font-semibold text-ink-1">
+          Your shelf cannot be opened in this browser right now.
         </p>
-        <Link
-          href="/play/magical-kingdom"
-          className="mt-4 inline-flex rounded-full bg-amber-400 px-6 py-3 font-bold text-indigo-950"
-        >
-          Start a new story
-        </Link>
+        <div className="mt-6 flex justify-center">
+          <Button as={Link} href="/play/magical-kingdom">
+            Start a new story
+          </Button>
+        </div>
       </div>
     );
   }
 
   const atLimit = state.stories.length >= STORY_LIBRARY_LIMIT;
+  const inProgress = state.stories.filter((story) => !storyHasEnding(story));
+  const finished = state.stories.filter((story) => storyHasEnding(story));
+
+  if (state.stories.length === 0) {
+    return (
+      <div className="mt-16 text-center">
+        <p className="font-story text-lg leading-story text-ink-2">
+          Your shelf is waiting. Your first story goes here.
+        </p>
+        <div className="mt-8 flex justify-center">
+          <Button as={Link} href="/play/magical-kingdom" size="lg">
+            Start my story
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-slate-500">
-          {state.stories.length} of {STORY_LIBRARY_LIMIT} stories saved
+      <div className="mt-8 flex flex-col items-center gap-4">
+        {atLimit ? (
+          <p
+            role="status"
+            className="rounded-md border border-paper-4 bg-paper-2 px-5 py-3 text-xs leading-snug font-bold text-ink-1"
+          >
+            Your shelf is full. Take a story off to start a new one.
+          </p>
+        ) : (
+          <Button as={Link} href="/play/magical-kingdom" size="lg">
+            Start a new story
+          </Button>
+        )}
+        <p className="text-xs leading-snug text-ink-3">
+          {state.stories.length} of {STORY_LIBRARY_LIMIT} stories on the shelf
         </p>
-        <NewStoryAction atLimit={atLimit} />
       </div>
 
-      {state.stories.length === 0 ? (
-        <div className="mt-6 text-center">
-          <p className="text-lg text-slate-600">
-            Your saved adventures will appear here.
-          </p>
-        </div>
-      ) : (
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-          {state.stories.map((story) => (
-            <StoryRow
-              key={story.id}
-              story={story}
-              onRenamed={handleRenamed}
-              onDeleted={handleDeleted}
-            />
-          ))}
-        </ul>
-      )}
+      <Shelf
+        title="Still Being Written"
+        stories={inProgress}
+        onRenamed={handleRenamed}
+        onDeleted={handleDeleted}
+      />
+      <Shelf
+        title="Finished Books"
+        stories={finished}
+        showLastPage
+        onRenamed={handleRenamed}
+        onDeleted={handleDeleted}
+      />
     </div>
   );
 }
