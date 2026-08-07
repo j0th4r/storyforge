@@ -11,7 +11,6 @@ import Parallax from "./_components/ui/Parallax";
 import PhotoFrame from "./_components/ui/PhotoFrame";
 import RibbonBadge from "./_components/ui/RibbonBadge";
 import SectionHeading from "./_components/ui/SectionHeading";
-import Sparkle from "./_components/ui/Sparkle";
 
 const STEPS = [
   {
@@ -62,34 +61,27 @@ export default function Home() {
             </Button>
           </div>
         </div>
-        {/* Two heights on one sheet: the print is taped down and lags the
-            page, Sparkle stands in front of it and leads. Nothing here is
-            clipped, so he is free to stand past the print's corner. */}
-        <div className="relative flex justify-center">
-          <Parallax anchor="hero" depth={22} className="relative z-0">
-            <PhotoFrame
-              tilt={-1.4}
-              caption="A castle above the clouds — where the first story begins"
-              className="sf-drift-in"
-            >
+        {/* One print, taped down and lagging the page. The artwork is square,
+            so the frame is capped rather than left to fill the column — at
+            full width it would push the hero past the fold. */}
+        <div className="flex justify-center">
+          {/* The cap lives on the wrapper, not on PhotoFrame's className:
+              PhotoFrame sets `max-w-full` itself, and two max-width utilities
+              on one element would be settled by stylesheet order. */}
+          <Parallax anchor="hero" depth={22} className="max-w-[440px]">
+            <PhotoFrame tilt={-1.4} className="sf-drift-in">
               <Image
-                src="/illustrations/cloud-castle.svg"
-                alt="A golden castle floating on a cloud"
-                width={560}
-                height={315}
+                src="/illustrations/hero-image.webp"
+                alt="Three children reading a glowing open book together"
+                width={1440}
+                height={1440}
+                // The frame never exceeds 440px, and its border and padding
+                // take ~20px of that, so the image itself tops out at 420.
+                sizes="(max-width: 560px) 90vw, 420px"
                 priority
                 className="block h-auto w-full"
               />
             </PhotoFrame>
-          </Parallax>
-          <Parallax
-            anchor="hero"
-            depth={-30}
-            className="pointer-events-none absolute -bottom-14 left-0 z-10 w-[96px] sm:-bottom-16 sm:w-[118px] lg:-left-10 lg:w-[144px]"
-          >
-            <div className="sf-drift-in" style={{ animationDelay: "420ms" }}>
-              <Sparkle priority />
-            </div>
           </Parallax>
         </div>
       </section>

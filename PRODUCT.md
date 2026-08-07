@@ -113,8 +113,11 @@ Undecided
 ## Brand Commitments
 
 - Product name: StoryForge.
-- Mascot: Sparkle, a dragon, who is the voice of story generation ("Sparkle is
-  writing your story…"). Sparkle's artwork is `public/illustrations/mascot.svg`.
+- Narrator: Sparkle, the voice of story generation ("Sparkle is writing your
+  story…"). A name in copy only, carried by the generation states, the failure
+  messages and the story-generator system prompts. There is no visual mascot:
+  Sparkle is never drawn on any surface, and `public/illustrations/mascot.svg`
+  is retained but unused. See `DESIGN.md` → Provenance and substitutions.
 - Voice: warm read-aloud fairytale register, addressed to a child, never
   technical. Failures are phrased gently and never as errors.
 - The child is always the hero and the author. Copy frames the story as theirs
@@ -132,8 +135,9 @@ Undecided
   story game and choices, story tree domain module, local story library,
   server-only story and image generators, stream codec, with unit tests for the
   pure domain, library, and generation modules.
-- Hand-made SVG artwork in `public/illustrations/` for all five categories plus
-  scene art and the mascot.
+- Artwork in `public/illustrations/`: hand-made SVGs for all five categories
+  plus scene art, and one supplied painted raster, `hero-image.webp`, for the
+  home page. See `DESIGN.md` → Provenance and substitutions.
 - No real users, no usage data, no testimonials, no press, no benchmarks, no
   pricing, no customers. Future work must not invent any of these.
 

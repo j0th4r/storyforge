@@ -40,8 +40,9 @@ Rereading happens by turning the book's pages, not by picking from this panel.
 _Avoid_: Story Paths, map, tree, history panel
 
 **Sparkle**:
-The mascot, and the voice the app uses when it speaks to the child about the story
-itself rather than about the interface.
+The narrator's name: the voice the app uses when it speaks to the child about the
+story itself rather than about the interface. A name in copy only — Sparkle is not
+a visual mascot and is never drawn on any surface.
 
 ### The book
 

@@ -210,7 +210,7 @@ actions. There is no spinner anywhere in the app.
 ### Provenance and substitutions
 
 This system was imported from a Claude Design project derived from a single
-marketing comp. Three things in it are stand-ins, and are flagged where they
+marketing comp. Four things in it are stand-ins, and are flagged where they
 appear:
 
 - **Fonts.** No binaries were supplied. Grandstander, PT Sans and Lora are the
@@ -220,8 +220,19 @@ appear:
   draw a mark; ask the brand owner for the real one.
 - **No mascot.** The source design has no character in it, so Sparkle the dragon
   is not part of this system. The waiting state, the questionnaire and the
-  header all speak in the product's own voice instead. `mascot.svg` and
-  `scene-dragon.svg` remain in `public/illustrations` but are unused.
+  header all speak in the product's own voice instead. `mascot.svg`,
+  `scene-dragon.svg` and `cloud-castle.svg` remain in `public/illustrations`
+  but are unused. (`cloud-castle.svg` is still cited in
+  `app/_lib/server/image-generator.ts` as provenance for `STYLE_PROMPT`, so it
+  is retained deliberately rather than deleted.)
+- **The hero artwork.** `hero-image.webp` is a supplied painted raster, not
+  house art: it is dark, cool and photographic where the rest of the system is
+  cream and drawn. It is the system's one licensed exception, and it is
+  licensed only by its frame — it appears solely inside a `PhotoFrame`, whose
+  white border, warm shadow and tilt read it as *a print on the paper* rather
+  than as a dark surface. Do not lift this image out of a frame, do not add a
+  second dark image, and do not treat it as permission for a dark surface
+  anywhere in the UI. Replace it with house-style artwork when there is any.
 
 ## Colors
 
