@@ -382,9 +382,11 @@ mark {
   }
 }
 
-/* Above the fold: driven by page scroll from the very top, so a layer that is
-   already on screen at load begins at exactly zero rather than mid-drift. */
-@keyframes sf-parallax-hero {
+/* One-way: rest to full depth, rather than through it. Used where the layer is
+   already at its composed position when the range opens — at page load for
+   `hero`, at first sight for `enter` — so the drift reads as the layer moving
+   away from the paper rather than as it being caught mid-travel. */
+@keyframes sf-parallax-from-rest {
   from {
     transform: translate3d(0, 0, 0);
   }
@@ -401,10 +403,27 @@ mark {
       animation-range: cover 0% cover 100%;
     }
 
-    .sf-parallax-hero {
-      animation: sf-parallax-hero linear both;
+    /* Range spent below the layer's own exit is drift the reader never gets:
+       the element is gone and the timeline is still running. So the range ends
+       where the layer leaves the screen, which concentrates the whole travel
+       into the stretch where it can actually be seen. That exit differs per
+       composition, so `--sf-range` is set by whoever places the layer — the
+       70vh default suits something the height of the hero artwork. */
+    .sf-parallax-page {
+      animation: sf-parallax-from-rest linear both;
       animation-timeline: scroll(root block);
-      animation-range: 0 100vh;
+      animation-range: 0 var(--sf-range, 70vh);
+    }
+
+    /* `entry` and not `cover`: a `cover` range is element height + a viewport
+       long, which a layer near the end of a short document never has room to
+       finish — it stops partway and never reaches the depth it was given. An
+       `entry` range is measured against the element alone, so it always
+       completes, wherever on the page the layer sits. */
+    .sf-parallax-enter {
+      animation: sf-parallax-from-rest linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100%;
     }
   }
 }

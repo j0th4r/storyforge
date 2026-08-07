@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { categories } from "./_lib/categories";
 import Reveal from "./_components/Reveal";
+import BandMarks from "./_components/ui/BandMarks";
 import BookCoverCard from "./_components/ui/BookCoverCard";
 import Button from "./_components/ui/Button";
 import Card from "./_components/ui/Card";
@@ -68,7 +69,7 @@ export default function Home() {
           {/* The cap lives on the wrapper, not on PhotoFrame's className:
               PhotoFrame sets `max-w-full` itself, and two max-width utilities
               on one element would be settled by stylesheet order. */}
-          <Parallax anchor="hero" depth={22} className="max-w-[440px]">
+          <Parallax anchor="page" depth={56} className="max-w-[440px]">
             <PhotoFrame tilt={-1.4} className="sf-drift-in">
               <Image
                 src="/illustrations/hero-image.webp"
@@ -92,25 +93,7 @@ export default function Home() {
         id="adventures"
         className="sf-paper relative scroll-mt-8 overflow-clip bg-paper-3 py-24"
       >
-        {/* Drawn marks, pressed into the band rather than laid on it: they
-            lag the page by the most of anything on the site, which is what
-            makes the shelf itself read as recessed. `overflow-clip` on the
-            band keeps them inside it without making it a scroll container,
-            which would break the view() timeline for its descendants. */}
-        <Parallax
-          depth={64}
-          aria-hidden="true"
-          className="pointer-events-none absolute top-10 left-[4%] hidden font-display text-5xl leading-none text-paper-4 select-none md:block"
-        >
-          ❧
-        </Parallax>
-        <Parallax
-          depth={52}
-          aria-hidden="true"
-          className="pointer-events-none absolute right-[5%] bottom-12 hidden font-display text-5xl leading-none text-paper-4 select-none md:block"
-        >
-          ❦
-        </Parallax>
+        <BandMarks />
 
         <div className="relative mx-auto w-full max-w-(--content-width) px-6 sm:px-8">
           <Reveal className="text-center">
@@ -199,8 +182,12 @@ export default function Home() {
       <section className="sf-paper bg-paper-3 py-24">
         <div className="mx-auto grid w-full max-w-(--content-width) items-center gap-12 px-6 sm:px-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-16">
           {/* The one place the promise is the object itself, so the spread
-              is the only thing on this band that lifts off the paper. */}
-          <Parallax depth={-28}>
+              is the only thing on this band that lifts off the paper.
+              `anchor="enter"` and not the default: this is the last thing on
+              the page, so a `view` range is longer than the scroll left
+              beneath it and the spread would settle partway down, still
+              pressed into the paper it is supposed to rise off. */}
+          <Parallax anchor="enter" depth={-28}>
             <div className="grid grid-cols-2 overflow-hidden rounded-md border border-paper-4 shadow-float">
               <div className="sf-paper relative bg-paper-0 p-6 inset-shadow-page">
                 <p className="sf-rule-heading mb-4">
