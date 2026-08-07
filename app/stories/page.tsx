@@ -1,6 +1,6 @@
 import StoriesLibrary from "../_components/StoriesLibrary";
 import BandMarks from "../_components/ui/BandMarks";
-import SectionHeading from "../_components/ui/SectionHeading";
+import FloatingHeading from "../_components/ui/FloatingHeading";
 
 export const metadata = {
   title: "My Shelf — StoryForge",
@@ -27,9 +27,9 @@ export default function StoriesPage() {
           <BandMarks anchor="page" />
 
           <div className="relative mx-auto w-full max-w-(--content-width) px-6 text-center sm:px-8">
-            <SectionHeading size="xl" as="h1">
+            <FloatingHeading as="h1" scale="hero" anchor="page">
               My Shelf
-            </SectionHeading>
+            </FloatingHeading>
             <p className="mx-auto mt-4 max-w-(--measure-prose) text-md leading-body text-ink-3">
               Open any of them to read from the start, or pick up where you
               stopped.

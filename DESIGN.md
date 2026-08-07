@@ -363,6 +363,54 @@ stays inside the paper palette.
 one shadow step on hover, then return and scale to `--press-scale` (0.97) on
 press. A hover that only changes color is under-built for this audience.
 
+### Standing Type (signature)
+
+The one depth in the system that is not a shadow. A heading in Standing Type is
+built as a stack of ten copies of its own letters, each 1.3px nearer the reader
+than the last, so the word reads as a shape *cut out of* the paper several
+sheets thick rather than printed on it. The frontmost sheet is undiluted
+Terracotta 3 — it is the word the child reads. The nine behind it are the cut
+edge and ramp back to **Paper 4**, the same color the system already uses for a
+paper edge in shadow, which is what lets one fixed ramp sit correctly on the
+canvas and on a darker band without knowing which it is on. An eleventh sheet
+lies flat on the paper, blurred 5px and dropped 10px, in Ink 1 at 45%, as the
+cast shadow. It is heavier than the shadow scale's warm hints because it is
+doing a different job: those say "this is a sheet of paper", this one says "the
+word is not lying on it". The Paper Rule's bar is neutral grey and hard edges,
+and a soft brown-black cast is neither.
+
+The whole stack turns `rotateX(4deg) rotateY(7deg)` inside an 800px
+perspective, and drifts 16px *ahead* of the page as it scrolls — negative depth
+in the `Parallax` scale, because a word standing on paper leads it.
+
+Geometry lives in `_lib/standing-type.ts`, the scene in the `.sf-standing`
+block in `globals.css`. Layer count is a legibility budget rather than a taste
+knob: the sheets must sit closer together than about 1.5px or the cut edge
+reads as stripes, so deepening the slab means adding sheets. A unit test pins
+that threshold.
+
+**Where it goes.** Headings on the home page and My Shelf. It needs scroll
+travel and large type to exist at all, and it must not appear near the book,
+which is its own depth illusion — nothing inside `/play` takes it.
+
+It is *lettering*, not type — deliberately off the heading ramp, at three
+scales. **`hero`** (`clamp(2.5rem,5vw,4.5rem)`) is the working default, for a
+heading that owns its band with nothing competing for the line: the home hero,
+the two centred home sections, "My Shelf". **`panel`**
+(`clamp(1.75rem,3.2vw,2.75rem)`) is for a heading that shares its row with
+something else and has a line's worth of room rather than a band's — "Read It
+Like A Book" beside the spread, and the shelf headings beside their story
+count. **`section`** (`clamp(3rem,12vw,8rem)`) is the full-bleed showpiece
+scale, for a centred heading with nothing at all beside it; it is defined and
+currently unused.
+
+**What it degrades to.** Phones halve the depth and drop `rotateY` to 0 — a
+turn that size on a heading wrapped to three lines throws the last line past
+the gutter. Reduced motion and browsers without `animation-timeline` keep the
+slab and lose the drift. None of these is a degraded composition: the
+extrusion is geometry and carries the effect; only the float is motion, and
+only the float is conditional.
+
 ## Shapes
 
 Radii are small and varied by intent: **3px** on a highlight, **5px** on buttons

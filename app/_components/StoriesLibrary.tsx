@@ -18,7 +18,7 @@ import {
 import BookCoverCard from "./ui/BookCoverCard";
 import Button from "./ui/Button";
 import Eyebrow from "./ui/Eyebrow";
-import SectionHeading from "./ui/SectionHeading";
+import FloatingHeading from "./ui/FloatingHeading";
 import TextInput from "./ui/TextInput";
 
 type LibraryState =
@@ -481,7 +481,17 @@ function Shelf({
   return (
     <section className="mt-24">
       <div className="flex items-baseline justify-between gap-6 border-b border-paper-3 pb-4">
-        <SectionHeading size="md">{title}</SectionHeading>
+        {/* `panel` and not `hero`: a shelf heading shares its row with the
+            story count and sits on a hairline, so it has a line's worth of
+            room rather than a band's.
+
+            `enter` and not `view`: which shelf is the last one on the page
+            depends on what the child has read, and the last one never has a
+            viewport of scroll left beneath it — a `view` range would stop
+            partway and leave that heading short of the depth it was given. */}
+        <FloatingHeading scale="panel" anchor="enter">
+          {title}
+        </FloatingHeading>
         <span className="text-xs leading-snug text-ink-3">
           {stories.length} {stories.length === 1 ? "story" : "stories"}
         </span>

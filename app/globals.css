@@ -428,6 +428,92 @@ mark {
   }
 }
 
+/* ---------- Standing Type ---------- */
+
+/* A heading cut out of the paper rather than printed on it: the same letters
+   repeated as a stack of sheets, each nearer the reader than the last, so the
+   word carries a visible cut edge. The geometry — how many sheets, how far
+   apart, how much terracotta each one holds — is `_lib/standing-type.ts`;
+   what lives here is the scene the stack is projected into.
+
+   The stack is grid-stacked rather than absolutely positioned, so a heading
+   that wraps to three lines on a phone still reserves its own height. Every
+   sheet is a sibling of the same shape, which is what lets the ramp run in
+   either direction without one of them being structurally special.
+
+   The float is not modelled here. `perspective` on this wrapper is what makes
+   the slab a solid; the drift against the page is `Parallax`, which the
+   component composes — the two are separate on purpose, because tying the
+   float to a viewport-sized scroll container (the usual way to get it) would
+   mean taking the document off the browser's own scroller. See ADR-0005. */
+.sf-standing {
+  perspective: 800px;
+  --sf-standing-scale: 1;
+  --sf-standing-rx: 4deg;
+  --sf-standing-ry: 7deg;
+  --sf-standing-blur: 5px;
+  --sf-standing-drop: 10px;
+  --sf-standing-shadow-strength: 45%;
+}
+
+.sf-standing-stack {
+  display: grid;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--sf-standing-rx)) rotateY(var(--sf-standing-ry));
+}
+
+/* Every sheet occupies the same cell, so the tallest one sets the height and
+   the rest stack onto it. `--sf-z` is set per sheet by the component; the
+   scale factor is what lets a breakpoint flatten the slab without the
+   component knowing which breakpoint it is on.
+
+   That factor is the one part of the geometry the unit test cannot see, so it
+   only ever goes *down*. Scaling the slab up here would widen the gaps past
+   the 1.5px banding budget without failing anything — deepening belongs in
+   `standing-type.ts`, where the sheet count rises with it. */
+.sf-standing-layer {
+  grid-area: 1 / 1;
+  transform: translateZ(calc(var(--sf-z, 0px) * var(--sf-standing-scale)));
+}
+
+/* Only the face is real text as far as the reader is concerned. `aria-hidden`
+   keeps the other ten out of the accessibility tree but not out of a
+   selection, so without this, copying the heading yields it eleven times. */
+.sf-standing-layer[aria-hidden="true"] {
+  user-select: none;
+}
+
+/* The cast shadow sits flat on the paper. At this depth the perspective
+   displacement alone would leave it hidden behind the slab, so it is dropped
+   downward instead — the direction every other shadow in the system falls.
+
+   It carries more weight than the shadow scale's warm hints do, because it is
+   doing a different job: those say "this is a sheet of paper", and this one
+   has to say "the word is not lying on it". Still Ink 1 and still soft — the
+   Paper Rule's bar is neutral grey and hard edges, and this is neither. */
+.sf-standing-shadow {
+  transform: translateY(var(--sf-standing-drop));
+  filter: blur(var(--sf-standing-blur));
+  color: color-mix(
+    in oklab,
+    var(--color-ink-1) var(--sf-standing-shadow-strength),
+    transparent
+  );
+}
+
+/* Phones flatten. A 7deg turn on a heading that has wrapped to three lines in
+   a 375px viewport throws the last line past the gutter, and the slab is
+   halved because the type is far larger relative to the screen than it is on
+   a desktop — the same depth would read as a camera move rather than paper. */
+@media (max-width: 639px) {
+  .sf-standing {
+    --sf-standing-scale: 0.5;
+    --sf-standing-ry: 0deg;
+    --sf-standing-blur: 4px;
+    --sf-standing-drop: 7px;
+  }
+}
+
 /* ---------- The storybook ---------- */
 
 /* Each Leaf is its own transformed element once the flip engine owns the
