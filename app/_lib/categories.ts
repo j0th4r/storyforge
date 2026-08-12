@@ -26,6 +26,13 @@ export type Category = {
   image: string;
   alt: string;
   comingSoon?: boolean;
+  /**
+   * The short premise handed to the narrator to fix the world and register of
+   * this category's stories — where the story is set and what kind of story it
+   * is. The one place a category's flavour reaches the generator; every
+   * generated scene inherits it. A Coming Soon category has no setting yet.
+   */
+  setting: string;
   questions: Question[];
   storyTitle: (answers: Record<string, string>) => string;
   scenes: Scene[];
@@ -41,6 +48,7 @@ export const categories: Category[] = [
     tagline: "Castles, dragons and a forest that whispers back.",
     image: "/illustrations/magical-kingdom.svg",
     alt: "A fairytale castle with orange towers and pink flags",
+    setting: "a magical kingdom",
     questions: [
       {
         id: "name",
@@ -224,8 +232,81 @@ export const categories: Category[] = [
     tagline: "Something small is missing from the woods.",
     image: "/illustrations/forest-mystery.svg",
     alt: "A pine forest at dusk with fireflies and a magnifying glass",
-    comingSoon: true,
-    questions: [],
+    setting:
+      "a gentle mystery in an enchanted forest, where the hero investigates and puts right something that has gone missing among the woods and its creatures",
+    questions: [
+      {
+        id: "name",
+        prompt: "What's your name?",
+        placeholder: "Your name",
+      },
+      {
+        id: "age",
+        prompt: "How old are you?",
+        placeholder: "Your age",
+        type: "number",
+      },
+      {
+        id: "heroType",
+        prompt: "What type of hero are you in this story?",
+        placeholder: "e.g., detective, forest ranger, nature guardian",
+        chips: ["Detective", "Forest Ranger", "Nature Guardian", "Explorer"],
+      },
+      {
+        id: "sidekick",
+        prompt: "What's the name of your trusty sidekick?",
+        placeholder: "e.g., Whiskers, Oakley, Fern",
+        chips: ["Whiskers", "Oakley", "Fern", "Pip"],
+      },
+      {
+        id: "animal",
+        prompt: "What's your favorite animal?",
+        placeholder: "e.g., dragon, dolphin, owl",
+        chips: ["Owl", "Fox", "Deer", "Rabbit"],
+      },
+      {
+        id: "color",
+        prompt: "What's your favorite color?",
+        placeholder: "e.g., sparkly blue, golden",
+        chips: ["Mossy Green", "Golden", "Sky Blue", "Berry Red"],
+      },
+      {
+        id: "power",
+        prompt: "What special power or skill do you have?",
+        placeholder: "e.g., tracking, super hearing, talking to plants",
+        chips: ["Tracking", "Super Hearing", "Talking to Plants", "Night Vision"],
+      },
+      {
+        id: "food",
+        prompt: "What's your favorite food?",
+        placeholder: "e.g., pizza, cupcakes, tacos",
+        chips: ["Pizza", "Cupcakes", "Tacos", "Berries"],
+      },
+      {
+        id: "fear",
+        prompt: "What's one thing that scares you?",
+        placeholder: "e.g., spiders, darkness, loud noises",
+        chips: ["Spiders", "Darkness", "Loud Noises", "Getting Lost"],
+      },
+      {
+        id: "dreamPlace",
+        prompt: "What's your dream place to visit?",
+        placeholder: "e.g., treehouse village, secret clearing, fairy grove",
+        chips: ["Treehouse Village", "Secret Clearing", "Fairy Grove", "Hidden Waterfall"],
+      },
+      {
+        id: "item",
+        prompt: "What special item do you carry with you?",
+        placeholder: "e.g., magnifying glass, magic compass, mystery book",
+        chips: ["Magnifying Glass", "Magic Compass", "Mystery Book", "Lantern"],
+      },
+      {
+        id: "quality",
+        prompt: "What's your best quality? (What makes you special?)",
+        placeholder: "e.g., kindness, bravery, creativity, humor",
+        chips: ["Kindness", "Bravery", "Creativity", "Humor"],
+      },
+    ],
     storyTitle: () => "",
     scenes: [],
   },
@@ -235,6 +316,7 @@ export const categories: Category[] = [
     tagline: "A quiet planet, and a friend who speaks in light.",
     image: "/illustrations/space-adventure.svg",
     alt: "Doodles of astronauts, rockets, planets, and stars",
+    setting: "",
     comingSoon: true,
     questions: [],
     storyTitle: () => "",
@@ -246,6 +328,7 @@ export const categories: Category[] = [
     tagline: "Down where the light runs out, a door is open.",
     image: "/illustrations/ocean-quest.svg",
     alt: "A cheerful underwater scene full of fish, turtles, and an octopus",
+    setting: "",
     comingSoon: true,
     questions: [],
     storyTitle: () => "",
@@ -257,6 +340,7 @@ export const categories: Category[] = [
     tagline: "The city needs someone brave. You are nearby.",
     image: "/illustrations/superhero-city.svg",
     alt: "A caped hero flying over a sunny city skyline",
+    setting: "",
     comingSoon: true,
     questions: [],
     storyTitle: () => "",

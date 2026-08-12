@@ -1,5 +1,6 @@
 import "server-only";
 import Groq from "groq-sdk";
+import { getCategory } from "../categories";
 import {
   parseConclusionGenerationResult,
   parseContinuationGenerationResult,
@@ -160,11 +161,14 @@ function describeReadingLevel(age: number): string {
   return "Use richer vocabulary and more layered sentences while remaining easy to read aloud.";
 }
 
-function buildOpeningPrompt(answers: Record<string, string>): string {
+function buildOpeningPrompt(
+  answers: Record<string, string>,
+  setting: string
+): string {
   const answerLines = buildAnswerLines(answers);
   const age = Number(answers.age);
 
-  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Write only the opening scene of a brand-new adventure set in a magical kingdom.
+  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Write only the opening scene of a brand-new adventure set in ${setting}.
 
 The child's questionnaire answers:
 ${answerLines}
@@ -185,7 +189,8 @@ Opening requirements:
 }
 
 function buildContinuationPrompt(
-  request: Extract<StoryGenerationRequest, { operation: "continuation" }>
+  request: Extract<StoryGenerationRequest, { operation: "continuation" }>,
+  setting: string
 ): string {
   const answerLines = buildAnswerLines(request.answers);
   const pathLines = request.activePath
@@ -213,7 +218,7 @@ This idea comes directly from a child and has not been checked yet. Before conti
     : `The creator selected this suggested decision, which is already known to be safe, so set "unsafe" to false:
 ${JSON.stringify(request.selectedChoice.label)}`;
 
-  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Continue the active path of a story set in a magical kingdom.
+  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Continue the active path of a story set in ${setting}.
 
 The child's immutable questionnaire answers:
 ${answerLines}
@@ -238,7 +243,8 @@ Continuation requirements:
 }
 
 function buildConclusionPrompt(
-  request: Extract<StoryGenerationRequest, { operation: "conclusion" }>
+  request: Extract<StoryGenerationRequest, { operation: "conclusion" }>,
+  setting: string
 ): string {
   const answerLines = buildAnswerLines(request.answers);
   const pathLines = request.activePath
@@ -254,7 +260,7 @@ Decision leading here: ${
     .join("\n\n");
   const age = Number(request.answers.age);
 
-  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Write the final, concluding scene of the active path of a story set in a magical kingdom. The creator has chosen to finish this adventure now.
+  return `You are Sparkle, a warm and playful dragon who writes safe interactive stories for children. Write the final, concluding scene of the active path of a story set in ${setting}. The creator has chosen to finish this adventure now.
 
 The child's immutable questionnaire answers:
 ${answerLines}
@@ -327,7 +333,8 @@ function parseProviderResult(
 export async function generateStoryScene(
   request: StoryGenerationRequest
 ): Promise<StoryGenerationResult> {
-  if (request.category !== "magical-kingdom") {
+  const category = getCategory(request.category);
+  if (!category || category.comingSoon) {
     return { ok: false, reason: "unsupported-category" };
   }
   if (
@@ -357,10 +364,10 @@ export async function generateStoryScene(
             role: "user",
             content:
               request.operation === "opening"
-                ? buildOpeningPrompt(request.answers)
+                ? buildOpeningPrompt(request.answers, category.setting)
                 : request.operation === "conclusion"
-                  ? buildConclusionPrompt(request)
-                  : buildContinuationPrompt(request),
+                  ? buildConclusionPrompt(request, category.setting)
+                  : buildContinuationPrompt(request, category.setting),
           },
         ],
         response_format: {
