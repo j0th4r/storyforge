@@ -43,7 +43,11 @@ export default function RootLayout({
       lang="en"
       className={`${grandstander.variable} ${ptSans.variable} ${lora.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">
+      {/* Browser extensions (password managers, form fillers) inject
+          attributes onto <body> before React hydrates, which trips a
+          hydration mismatch. suppressHydrationWarning silences that one
+          element only — nested content is still checked normally. */}
+      <body className="flex min-h-full flex-col" suppressHydrationWarning>
         {/* The header scrolls away with the page. Nothing is fixed or sticky
             in this system except the reader's own page-turn bar. */}
         <header className="border-b border-paper-3">
