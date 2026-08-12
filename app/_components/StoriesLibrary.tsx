@@ -15,6 +15,7 @@ import {
   renameStory,
   STORY_LIBRARY_LIMIT,
 } from "../_lib/story-library";
+import StartStoryModal from "./StartStoryModal";
 import BookCoverCard from "./ui/BookCoverCard";
 import Button from "./ui/Button";
 import Eyebrow from "./ui/Eyebrow";
@@ -591,9 +592,7 @@ export default function StoriesLibrary() {
           Your shelf cannot be opened in this browser right now.
         </p>
         <div className="mt-6 flex justify-center">
-          <Button as={Link} href="/play/magical-kingdom">
-            Start a new story
-          </Button>
+          <StartStoryModal>Start a new story</StartStoryModal>
         </div>
       </div>
     );
@@ -610,9 +609,7 @@ export default function StoriesLibrary() {
           Your shelf is waiting. Your first story goes here.
         </p>
         <div className="mt-8 flex justify-center">
-          <Button as={Link} href="/play/magical-kingdom" size="lg">
-            Start my story
-          </Button>
+          <StartStoryModal size="lg">Start my story</StartStoryModal>
         </div>
       </div>
     );
@@ -629,9 +626,7 @@ export default function StoriesLibrary() {
             Your shelf is full. Take a story off to start a new one.
           </p>
         ) : (
-          <Button as={Link} href="/play/magical-kingdom" size="lg">
-            Start a new story
-          </Button>
+          <StartStoryModal size="lg">Start a new story</StartStoryModal>
         )}
         <p className="text-xs leading-snug text-ink-3">
           {state.stories.length} of {STORY_LIBRARY_LIMIT} stories on the shelf

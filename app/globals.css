@@ -340,6 +340,41 @@ mark {
   animation: sf-drift-loop 16s var(--ease-standard) infinite;
 }
 
+/* The adventure chooser. A native <dialog> so the browser owns focus
+   trapping and the Esc key; the box and its backdrop each drift in once on
+   open. Nothing animates on close — the dialog is dismissed, not performed. */
+@keyframes sf-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sf-modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sf-modal::backdrop {
+  background: rgba(62, 47, 33, 0.45);
+}
+
+.sf-modal[open] {
+  animation: sf-modal-in var(--duration-base) var(--ease-out-soft) both;
+}
+
+.sf-modal[open]::backdrop {
+  animation: sf-modal-backdrop-in var(--duration-base) var(--ease-standard) both;
+}
+
 /* Scroll reveal: starts hidden, drifts in when .is-visible is added. */
 .sf-reveal {
   opacity: 0;
@@ -612,6 +647,11 @@ mark .sf-dropcap {
   .sf-drift-in,
   .sf-reveal {
     opacity: 1 !important;
+    transform: none !important;
+  }
+
+  /* The chooser still fades, but never slides or scales in. */
+  .sf-modal[open] {
     transform: none !important;
   }
 }

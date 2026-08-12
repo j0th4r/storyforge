@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { categories } from "./_lib/categories";
 import Reveal from "./_components/Reveal";
+import StartStoryModal from "./_components/StartStoryModal";
 import BandMarks from "./_components/ui/BandMarks";
 import BookCoverCard from "./_components/ui/BookCoverCard";
 import Button from "./_components/ui/Button";
@@ -62,9 +63,7 @@ export default function Home() {
 						className="sf-drift-in mt-8 flex flex-wrap gap-4"
 						style={{ animationDelay: '240ms' }}
 					>
-						<Button as={Link} href="/play/magical-kingdom" size="lg">
-							Start my story
-						</Button>
+						<StartStoryModal size="lg">Start my story</StartStoryModal>
 						<Button as={Link} href="#adventures" variant="outline" size="lg">
 							See the adventures
 						</Button>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Grandstander, Lora, PT_Sans } from "next/font/google";
 import Link from "next/link";
 import LinkAction from "./_components/ui/LinkAction";
-import Button from "./_components/ui/Button";
+import StartStoryModal from "./_components/StartStoryModal";
 import "./globals.css";
 
 // Three voices and no more. Grandstander is the rounded, slightly wobbling
@@ -63,9 +63,7 @@ export default function RootLayout({
                 Adventures
               </LinkAction>
               <LinkAction href="/stories">My Stories</LinkAction>
-              <Button as={Link} href="/#adventures" size="sm">
-                Start a story
-              </Button>
+              <StartStoryModal size="sm">Start a story</StartStoryModal>
             </nav>
           </div>
         </header>
