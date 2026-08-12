@@ -62,6 +62,9 @@ describe("generateStoryScene category gate", () => {
     expect(result).toEqual({ ok: false, reason: "missing-key" });
   });
 
+  it("lets the playable superhero-city category through the gate", async () => {
+    const result = await generateStoryScene(openingRequest("superhero-city"));
+    
   it("lets the playable ocean-quest category through the gate", async () => {
     const result = await generateStoryScene(openingRequest("ocean-quest"));
     
