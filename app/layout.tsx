@@ -59,7 +59,7 @@ export default function RootLayout({
                 Adventures
               </LinkAction>
               <LinkAction href="/stories">My Stories</LinkAction>
-              <Button as={Link} href="/play/magical-kingdom" size="sm">
+              <Button as={Link} href="/#adventures" size="sm">
                 Start a story
               </Button>
             </nav>
