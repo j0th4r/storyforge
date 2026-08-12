@@ -53,12 +53,17 @@ describe("generateStoryScene category gate", () => {
   });
 
   it("rejects a coming-soon category", async () => {
-    const result = await generateStoryScene(openingRequest("space-adventure"));
+    const result = await generateStoryScene(openingRequest("ocean-quest"));
     expect(result).toEqual({ ok: false, reason: "unsupported-category" });
   });
 
   it("lets the playable forest-mystery category through the gate", async () => {
     const result = await generateStoryScene(openingRequest("forest-mystery"));
+    expect(result).toEqual({ ok: false, reason: "missing-key" });
+  });
+
+  it("lets the playable space-adventure category through the gate", async () => {
+    const result = await generateStoryScene(openingRequest("space-adventure"));
     expect(result).toEqual({ ok: false, reason: "missing-key" });
   });
 
