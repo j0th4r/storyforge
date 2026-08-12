@@ -158,7 +158,7 @@ export default function Home() {
 										<Eyebrow tone="hint">Coming soon</Eyebrow>
 									) : (
 										<LinkAction href={`/play/${category.slug}`}>
-											Read More…
+											Start Story
 										</LinkAction>
 									)}
 								</div>
