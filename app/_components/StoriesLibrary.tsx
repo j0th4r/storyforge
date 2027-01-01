@@ -8,6 +8,7 @@ import {
   type BranchingStory,
 } from "../_lib/branching-story";
 import { getCategory } from "../_lib/categories";
+import { seedDummyStories } from "../_lib/dummy-stories";
 import { highlightAnswers } from "../_lib/highlight";
 import {
   deleteStory,
@@ -532,6 +533,12 @@ export default function StoriesLibrary() {
       } catch {
         setState({ status: "error", stories: [] });
         return;
+      }
+
+      // In development, a brand-new library starts with a few made-up
+      // stories so the shelf has something on it.
+      if (process.env.NODE_ENV === "development") {
+        seedDummyStories(storage);
       }
 
       const result = readStoryLibrary(storage);
